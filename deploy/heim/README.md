@@ -60,20 +60,16 @@ writes there (chat, and answers to the bot's questions) comes back
 into the log; see `cmd/samskipnad/README.md`, "Matrix both ways".
 Linked accounts are kept in `nett/grupper.jsonl.matrix.json`.
 
-## The names changed on 2026-12-19
+## The registration comes from the template
 
-The namespace went from `demo_` to `samskipnad_`, and the event
-types from `com.example.*` to `net.ts.tail3b07b9.samskipnad.*`.
-`install.sh` never overwrites a file, so on heim, once:
+`install.sh` writes `heimtenar/appservices/samskipnad.yaml` from
+`samskipnad-appservice.yaml.tmpl` on every run, keeping only the two
+tokens it already has. Nobody edits it on heim; change the template
+here, and ship (below). A test (`TestRegistrationTemplate`) checks
+that the template's namespace is the one the code uses.
 
-1. In `heimtenar/appservices/samskipnad.yaml`, change the two
-   regexes from `@demo_` and `#demo_` to `@samskipnad_` and
-   `#samskipnad_` (an editor; the tokens stay).
-2. Restart Zendrite, then ship the new app (below). It replays the
-   log into new rooms under the new names.
-
-The old `#demo_…` rooms stay on the server, with nobody writing in
-them. Members who joined one in Element can leave it.
+On 2026-12-19 the namespace went from `demo_` to `samskipnad_`. The
+old `#demo_…` rooms stay on the server, with nobody writing in them.
 
 ## Restart
 
@@ -87,9 +83,11 @@ The `=` matters: without it tmux may match another session by its
 first letters. Restarting `sk-tailscale` keeps the login and the
 Funnel; they are stored in `heimtenar/tailscale/`.
 
-Start Zendrite before the app when both are down: the app replays its
-whole log into Matrix when it starts. `vakt.sh` does them in that
-order.
+The order does not matter. The app replays its whole log into Matrix
+when it starts; while Zendrite does not answer, each group's copy
+waits (one second, then longer, up to a minute between tries) and
+goes on from the entry it got to. `samskipnad.logg` says
+`entry N waits …` meanwhile, and `entry N went through` after.
 
 ## Ship a new Samskipnad
 
@@ -99,7 +97,14 @@ On the Mac, in this repo:
       go build -o /tmp/samskipnad-linux ./cmd/samskipnad
     rsync -az /tmp/samskipnad-linux \
       heim:utplassering/samskipnad/nett/samskipnad
+    rsync -az deploy/heim/ \
+      heim:utplassering/samskipnad/heimtenar/oppsett/
+    ssh heim 'cd utplassering/samskipnad/heimtenar &&
+      bash oppsett/install.sh'
     ssh heim 'tmux kill-session -t =sk-nett; ~/vakt.sh | tail -6'
+
+If `install.sh` says it wrote the registration, restart Zendrite too
+(`=sk-zendrite`, see Restart): it reads the file only at start.
 
 ## Upgrade Zendrite
 
