@@ -1,5 +1,8 @@
 # Samskipnad's homeserver on heim
 
+Status, 2026-12-19: Not shared with anyone yet. Only the author tests
+it.
+
 Samskipnad has its own Matrix homeserver, apart from the private
 Synapse in `~/matrix`. Both it and the web app live at one address:
 
@@ -13,7 +16,7 @@ Synapse in `~/matrix`. Both it and the web app live at one address:
 
 The address is a second Tailscale node on heim, called `samskipnad`,
 with its own Funnel on port 443. It does not touch the `matrix` node
-or its ports (443 Gehør, 8443 Kjernekraft, 10000 the old copy).
+or its ports (443 Gehør, 8443 Kjernekraft).
 
 ## What runs where
 
@@ -184,19 +187,16 @@ public Funnel address and never meets this.
 
   `{"duration_ms":…}` means both ways work.
 
-## Moving from the old address
+## The old address
 
-The old copy still runs at https://matrix.tail3b07b9.ts.net:10000
-(tmux `samskipnad`, `~/utplassering/samskipnad/grupper.jsonl`). The
-new one started from a copy of that log on 2026-12-19; anything
-written on the old one after that is not in the new one. Passkeys
-were not copied: they belong to the old host name, so everyone makes
-a new one at the new address.
-
-To move for good: stop the old one, copy `grupper.jsonl`, its `.key`
-and `.files/` into `nett/` again (the app replays it into Matrix on
-start), restart `sk-nett`, and then remove the old block from
-`~/vakt.sh` and the Funnel on port 10000.
+Until 2026-12-19 a first copy ran at
+https://matrix.tail3b07b9.ts.net:10000 (port 18110, tmux
+`samskipnad`). It was stopped for good that day: its `~/vakt.sh`
+block is now only a comment, and the Funnel on 10000 is off. Its log
+had nothing newer than the copy `nett/` started from. The files are
+still in `~/utplassering/samskipnad/` (`grupper.jsonl`, the old
+binary); delete them when nobody needs them. Passkeys made there
+belong to the old host name and do not work here.
 
 ## Backups
 
