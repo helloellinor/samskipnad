@@ -66,6 +66,10 @@
 .kalenderadresse { font-size: .8rem; width: 100%; }
 /* A lone button under a note (a new calendar link, new codes). */
 .content-section > form:not([class]) { margin-top: var(--rom-2); }
+/* A chat line: who, what, when; what takes the room between. */
+#pratliste .grupperad { align-items: baseline; gap: var(--rom-2); }
+.pratord { flex: 1; overflow-wrap: anywhere; }
+#prat input[name="body"] { min-width: min(20rem, 100%); }
 </style>
 </head><body>
 {{template "merke_defs"}}
@@ -348,6 +352,7 @@ room for <input type="number" name="max" class="felt felt-tal" min="1" placehold
 {{with .Rows}}<div class="timeliste">{{range .}}{{template "rad" .}}{{end}}</div>{{else}}<p class="no-data">Nothing planned.</p>{{end}}
 </div>
 </div>
+{{with .Chat}}{{template "prat" .}}{{end}}
 {{with .Form}}<div class="content-section">
 <h2 class="section-title">New event</h2>
 {{template "nyhending" .}}
@@ -429,6 +434,7 @@ room for <input type="number" name="max" class="felt felt-tal" min="1" placehold
 </nav>
 {{with .List}}{{template "folk" .}}{{else}}<p class="no-data">Nobody here yet.</p>{{end}}
 </div>
+{{with .Chat}}{{template "prat" .}}{{end}}
 <p><a class="btn" href="/ics/{{.Key}}" download>Add to calendar</a></p>
 </div>
 {{with .Edit}}<div class="heimespalte heimespalte-sida">
@@ -483,6 +489,27 @@ called <input type="text" name="title" class="felt" placeholder="Consent form" a
 {{template "foot" .}}{{end}}
 
 {{define "fylgja"}}<p class="fylgja{{if .Bad}} gale{{end}}" role="status">{{.Msg}}</p>{{end}}
+
+{{/* The chat: the same as the room in Matrix (chat.go). The list asks
+     again every three seconds and gets 204 until something is new; the
+     form stands outside it, so a new line never takes what you are
+     typing. Sending brings the whole section back, form emptied. */}}
+{{define "prat"}}<div class="content-section" id="prat">
+<h2 class="section-title">Chat</h2>
+{{template "pratliste" .}}
+{{if .CanSay}}<form class="setningsskjema" method="post" action="/chat?e={{.E}}&amp;g={{.G}}" hx-post="/chat?e={{.E}}&amp;g={{.G}}" hx-target="#prat" hx-select="#prat" hx-swap="outerHTML">
+{{template "csrf" .CSRF}}
+<p class="setning"><input type="text" name="body" class="felt" required maxlength="4000" autocomplete="off" placeholder="Say something" aria-label="Message">
+<button class="btn">Send</button></p>
+{{template "fylgja" .Note}}
+</form>{{end}}
+</div>{{end}}
+
+{{define "pratliste"}}<div id="pratliste" hx-get="/chat?e={{.E}}&amp;g={{.G}}&amp;after={{.Last}}" hx-trigger="every 3s" hx-target="this" hx-select="#pratliste" hx-swap="outerHTML" aria-live="polite">
+{{with .Lines}}<ul class="gruppeliste">{{range .}}
+<li class="grupperad"><span class="gruppenamn">{{.Name}}</span> <span class="pratord" lang="no">{{.Body}}</span> <span class="gruppetal">{{.When}}{{if .Matrix}} · Matrix{{end}}</span></li>{{end}}
+</ul>{{else}}<p class="no-data">Nothing said yet.</p>{{end}}
+</div>{{end}}
 
 {{/* The cross that takes a paper or a question off an event. */}}
 {{define "takav"}}<form class="takav" method="post" action="{{.Do}}{{.Key}}" hx-post="{{.Do}}{{.Key}}" hx-target="#hending" hx-select="#hending" hx-swap="outerHTML">
@@ -647,6 +674,24 @@ and{{end}}
 {{with .Kids}}<div class="content-section">
 <h2 class="section-title">Children you answer for</h2>
 {{template "folk" .}}
+</div>{{end}}
+{{/* Your own Matrix account (link.go): a code goes to it from the
+     bot, and you type the code here. */}}
+{{with .Matrix}}<div class="content-section">
+<h2 class="section-title">Matrix</h2>
+{{template "err" $}}
+{{if .Linked}}<p>Linked to <b>{{.Linked}}</b>. Your groups' rooms invite it, and what you write there shows here. To answer an event, reply yes or no to the question {{.Bot}} asks in its room.</p>
+<form class="setningsskjema" method="post" action="/you/matrix">{{template "csrf" $.CSRF}}<input type="hidden" name="do" value="unlink"><button class="btn">Unlink</button></form>
+{{else if .Waiting}}<form class="setningsskjema" method="post" action="/you/matrix">{{template "csrf" $.CSRF}}<input type="hidden" name="do" value="confirm">
+<p class="setning">A code went to <b>{{.Waiting}}</b> from {{.Bot}}. It is
+<input type="text" name="code" class="felt" required inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" placeholder="123456" aria-label="Code">.
+<button class="btn-primary">Link</button></p>
+</form>{{end}}
+{{if not .Linked}}<form class="setningsskjema" method="post" action="/you/matrix">{{template "csrf" $.CSRF}}<input type="hidden" name="do" value="send">
+<p class="setning">Use Element or another Matrix app? My account is
+<input type="text" name="mxid" class="felt" required autocomplete="off" placeholder="@you:matrix.org" aria-label="Matrix ID">.
+<button class="btn">Send me a code</button></p>
+</form>{{end}}
 </div>{{end}}
 <div class="content-section">
 <form method="post" action="/signout">{{template "csrf" .CSRF}}<button class="btn">Sign out</button></form>

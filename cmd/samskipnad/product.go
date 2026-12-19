@@ -39,7 +39,9 @@ type App struct {
 	pk    *Passkeys
 	sec   *Secrets // calendar links, recovery codes (secrets.go)
 	files *Files
-	dev   bool // the developer shortcuts (-dev)
+	dev   bool    // the developer shortcuts (-dev)
+	links *Links  // members' own Matrix accounts
+	mx    *Mirror // nil: no homeserver, so nothing to link to
 }
 
 // Plain words for the three ways of taking part.
@@ -117,6 +119,9 @@ func (a *App) routes(mux *http.ServeMux) {
 	h("POST /reply/{key...}", a.reply)
 	h("GET /f/{sum}", a.serveFile)
 	h("GET /ics/{key...}", a.eventCal)
+	h("GET /chat", a.chatLines)
+	h("POST /chat", a.chatSay)
+	h("POST /you/matrix", a.linkMatrix)
 	// The script that makes and uses passkeys (passkey.js).
 	// Our own scripts: passkeys, and the section mark in the header.
 	mux.Handle("GET /static/samskipnad/", http.StripPrefix(
@@ -311,11 +316,19 @@ func (a *App) you(w W, r R) {
 			kids = append(kids, kid)
 		}
 	})
-	a.render(w, r, "you", map[string]any{
+	d := map[string]any{
 		"Title": me.Name, "Kids": kids, "Tab": "you",
 		"Feed":  a.feedLink(r, personFeed(me.ID)),
 		"Codes": a.sec.CodesLeft(me.ID),
-		"Back":  r.FormValue("back") != "", "Err": r.FormValue("err")})
+		"Back":  r.FormValue("back") != "", "Err": r.FormValue("err")}
+	if a.mx != nil && a.links != nil {
+		d["Matrix"] = map[string]any{
+			"Linked":  a.links.Of(me.ID).MXID,
+			"Waiting": a.links.Waiting(me.ID, time.Now()),
+			"Bot":     a.mx.bot,
+		}
+	}
+	a.render(w, r, "you", d)
 }
 
 func (a *App) newGroup(w W, r R) {
@@ -439,6 +452,10 @@ func (a *App) group(w W, r R) {
 		}
 		if len(rows) > 0 {
 			d["Next"] = rows[0]
+		}
+		if c, ok := chatFor(st, gid, "", me.ID); ok {
+			c.CSRF = a.ses.Token(r)
+			d["Chat"] = c
 		}
 		if org {
 			f := newEventForm([]Group{g}, g)
@@ -710,6 +727,10 @@ func (a *App) eventPage(w W, r R, key string, notes map[string]note) {
 			"Place":  placeOf(ev),
 			"Papers": papersOf(ev),
 			"Forms":  formsFor(st, o, dock.C, notes),
+		}
+		if c, ok := chatFor(st, ev.Group, ev.UID, me.ID); ok {
+			c.CSRF = a.ses.Token(r)
+			d["Chat"] = c
 		}
 		if org {
 			d["Edit"] = editFor(ev, notes)

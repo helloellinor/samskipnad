@@ -55,8 +55,25 @@ answer. Tilstand on heim has a light for Zendrite, the app and the
 public address.
 
 Zendrite sends what happens in Samskipnad's rooms to the app at
-`http://127.0.0.1:8104/_matrix/app/v1/...`. The app only says "got
-it" for now: the copy goes one way, from the log to Matrix.
+`http://127.0.0.1:8104/_matrix/app/v1/...`. What a linked member
+writes there (chat, and answers to the bot's questions) comes back
+into the log; see `cmd/samskipnad/README.md`, "Matrix both ways".
+Linked accounts are kept in `nett/grupper.jsonl.matrix.json`.
+
+## The names changed on 2026-12-19
+
+The namespace went from `demo_` to `samskipnad_`, and the event
+types from `com.example.*` to `net.ts.tail3b07b9.samskipnad.*`.
+`install.sh` never overwrites a file, so on heim, once:
+
+1. In `heimtenar/appservices/samskipnad.yaml`, change the two
+   regexes from `@demo_` and `#demo_` to `@samskipnad_` and
+   `#samskipnad_` (an editor; the tokens stay).
+2. Restart Zendrite, then ship the new app (below). It replays the
+   log into new rooms under the new names.
+
+The old `#demo_…` rooms stay on the server, with nobody writing in
+them. Members who joined one in Element can leave it.
 
 ## Restart
 
@@ -152,8 +169,8 @@ To go back: stop it, put `bin.foer-…` and `data.foer-…` back.
 
 ## Accounts
 
-Sign-up is closed. Members are made by Samskipnad itself (`demo_…`
-users). A person account, on heim:
+Sign-up is closed. Members are made by Samskipnad itself
+(`samskipnad_…` users). A person account, on heim:
 
     cd ~/utplassering/samskipnad/heimtenar
     bin/create-account -config zendrite.yaml \
@@ -201,6 +218,6 @@ belong to the old host name and do not work here.
 ## Backups
 
 `heimtenar/matrix_key.pem`, `heimtenar/appservices/`,
-`heimtenar/zendrite.yaml`, `heimtenar/data/` and `nett/` (the log
-and its key). Copy the SQLite files while Zendrite is stopped, or
-with `sqlite3 … .backup`.
+`heimtenar/zendrite.yaml`, `heimtenar/data/` and `nett/` (the log,
+its key, and the linked Matrix accounts). Copy the SQLite files
+while Zendrite is stopped, or with `sqlite3 … .backup`.

@@ -16,6 +16,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"sort"
@@ -44,7 +45,13 @@ const (
 	OpSettle  = "payment.settle"
 	OpJoin    = "group.join"
 	OpAnswer  = "form.answer"
+	OpMessage = "message.post"
 )
+
+// errSeen: this Matrix event is in the log already. Zendrite sends a
+// transaction again until we say we have it, so seeing one twice is
+// normal and changes nothing.
+var errSeen = errors.New("already in the log")
 
 // Join: Person becomes a member of Group by its invite link. Invite
 // must match the group's; the joiner is the person or their guardian.
@@ -180,12 +187,44 @@ func (ev Event) Question(id string) (Question, bool) {
 // accepted, tentative, declined), which is also iCalendar's PARTSTAT.
 // RecurrenceID picks one occurrence of a repeating event, in
 // JSCalendar's form: the occurrence's own LocalDateTime.
+//
+// Matrix is the Matrix event the answer came from, when it was given
+// in a Matrix client; see Message.
 type RSVP struct {
 	Event        string `json:"event"`
 	RecurrenceID string `json:"recurrenceId,omitempty"`
 	For          string `json:"for"`
 	Status       string `json:"status"`
+	Matrix       string `json:"matrix,omitempty"`
 }
+
+// Message is one thing said in an event's chat, or in the group's
+// own chat when Event is empty. A chat belongs to the event, not to
+// one week of it: a weekly class has one.
+//
+// Matrix is the id of the Matrix event it came from, when someone
+// wrote it in a Matrix client. It is already in Matrix then, so the
+// mirror does not send it back (no echo), and the same Matrix event
+// cannot come into the log twice.
+type Message struct {
+	Group  string `json:"group"`
+	Event  string `json:"event,omitempty"`
+	Body   string `json:"body"`
+	Matrix string `json:"matrix,omitempty"`
+}
+
+// maxMessage is long for a chat and short for a letter.
+const maxMessage = 4000
+
+// Said is a message as the state holds it.
+type Said struct {
+	Message
+	By  string
+	At  time.Time
+	Seq int
+}
+
+func chatKey(group, event string) string { return group + "/" + event }
 
 // PaymentRequest has no counterpart in any of the three protocols.
 // Money stays on the group's own server; only the request travels.
@@ -224,6 +263,11 @@ type State struct {
 	Paid     map[string]map[string]Settle // request -> person
 	// occurrence -> person -> question -> value
 	Answers map[string]map[string]map[string]string
+	Chat    map[string][]Said // chatKey -> oldest first
+	// Matrix events already in the log: the event id, and for an
+	// answer also who it was for (one "yes" can answer for two
+	// children).
+	FromMatrix map[string]bool
 }
 
 type Store struct {
@@ -255,6 +299,9 @@ func NewStore() *Store {
 		Requests: map[string]PaymentRequest{},
 		Paid:     map[string]map[string]Settle{},
 		Answers:  map[string]map[string]map[string]string{},
+		Chat:     map[string][]Said{},
+
+		FromMatrix: map[string]bool{},
 	}}
 }
 
@@ -435,6 +482,12 @@ func (st *State) check(e Entry) error {
 			return err
 		}
 		return st.checkAnswer(e, a)
+	case OpMessage:
+		var m Message
+		if err := json.Unmarshal(e.Data, &m); err != nil {
+			return err
+		}
+		return st.checkMessage(e.By, m)
 	case OpRequest:
 		var p PaymentRequest
 		if err := json.Unmarshal(e.Data, &p); err != nil {
@@ -539,7 +592,40 @@ func (st *State) checkAnswer(e Entry, a Answer) error {
 	return nil
 }
 
+// checkMessage: whoever belongs to the group may talk in its chats,
+// and anyone may at an event that is open to all.
+func (st *State) checkMessage(by string, m Message) error {
+	if m.Matrix != "" && st.FromMatrix[m.Matrix] {
+		return errSeen
+	}
+	if _, ok := st.Groups[m.Group]; !ok {
+		return fmt.Errorf("no group %q", m.Group)
+	}
+	open := false
+	if m.Event != "" {
+		ev, ok := st.Events[m.Event]
+		if !ok || ev.Group != m.Group {
+			return fmt.Errorf("no event %q in %s", m.Event, m.Group)
+		}
+		open = ev.JoinMode == JoinFree && ev.Privacy == "public"
+	}
+	switch {
+	case strings.TrimSpace(m.Body) == "":
+		return fmt.Errorf("say something")
+	case len(m.Body) > maxMessage:
+		return fmt.Errorf("that is too long for a chat")
+	case st.People[by].ID == "":
+		return fmt.Errorf("no person %q", by)
+	case !open && !st.Related(m.Group, by):
+		return fmt.Errorf("%s is not in %s", by, m.Group)
+	}
+	return nil
+}
+
 func (st *State) checkRSVP(by string, r RSVP) error {
+	if r.Matrix != "" && st.FromMatrix[r.Matrix+"/"+r.For] {
+		return errSeen
+	}
 	ev, ok := st.Events[r.Event]
 	if !ok {
 		return fmt.Errorf("no event %q", r.Event)
@@ -605,6 +691,17 @@ func (st *State) apply(e Entry) {
 			seq = prev.Seq
 		}
 		st.Replies[k][r.For] = Reply{r.Status, e.By, seq}
+		if r.Matrix != "" {
+			st.FromMatrix[r.Matrix+"/"+r.For] = true
+		}
+	case OpMessage:
+		var m Message
+		json.Unmarshal(e.Data, &m)
+		k := chatKey(m.Group, m.Event)
+		st.Chat[k] = append(st.Chat[k], Said{m, e.By, e.At, e.Seq})
+		if m.Matrix != "" {
+			st.FromMatrix[m.Matrix] = true
+		}
 	case OpAnswer:
 		var a Answer
 		json.Unmarshal(e.Data, &a)

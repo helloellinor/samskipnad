@@ -12,7 +12,29 @@ package main
 //
 // The log stays the truth; Matrix is a copy that follows it. Every
 // step is safe to repeat (rooms are found by alias, state is put, not
-// added), so the whole log is replayed at start.
+// added, and a message carries the log entry it came from), so the
+// whole log is replayed at start.
+//
+// What members write in Matrix comes back the other way, through the
+// application service's transactions (appservice.go). The two never
+// chase each other: what came from Matrix is not sent back, and what
+// we sent comes back with one of our own senders and is dropped.
+//
+// Who is who in Matrix:
+//
+//	@samskipnad:<server>          the bot; asks the questions
+//	@samskipnad_<person>:<server> each person, as Samskipnad writes
+//	                              for them (bridges call this a puppet)
+//	the person's own account      linked on /you (link.go); invited
+//	                              to their rooms, and what they write
+//	                              there comes back into the log
+//
+// Rooms, by alias:
+//
+//	#samskipnad_g_<group>    the group, as a Space
+//	#samskipnad_g_<group>_chat the group's own chat, in the Space
+//	#samskipnad_e_<event>    one event (a weekly series is one), with
+//	                         its chat and its questions
 //
 // One goroutine per group: a studio with 150 members booking classes
 // does not hold up the football team. Order inside a group is kept.
@@ -21,6 +43,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -34,27 +57,53 @@ import (
 	"time"
 )
 
-// prefix is the namespace registered for the application service.
-// A placeholder, like matrixNS; see README, "Names".
-const prefix = "demo_"
+// prefix is the namespace registered for the application service,
+// in the way bridges name theirs (@whatsapp_…, @signal_…).
+const prefix = "samskipnad_"
+
+// Not log entries: work the mirror gives itself, on the group's own
+// queue so it keeps its place in line.
+const (
+	opAsk     = "mirror.ask"     // post the questions due for an event
+	opWelcome = "mirror.welcome" // invite a linked account
+)
+
+// askAhead is how far ahead a weekly event's question is posted. A
+// week and a day: next week's is there when this week's is done.
+const askAhead = 8 * 24 * time.Hour
 
 type Mirror struct {
 	base, token, server string
 	hsToken             string // the homeserver shows it to us
+	bot                 string // the sender_localpart's user ID
 	store               *Store
+	links               *Links // nil: nobody is linked
 	http                *http.Client
+	now                 func() time.Time
 
-	mu     sync.Mutex
-	queues map[string]chan Entry // group id -> its worker
-	rooms  map[string]string     // alias -> room id
-	users  map[string]bool
-	joined map[string]bool // room + " " + user
+	mu      sync.Mutex
+	queues  map[string]chan Entry // group id -> its worker
+	rooms   map[string]string     // alias -> room id
+	users   map[string]bool
+	joined  map[string]bool   // room + " " + user ("" is the bot)
+	invited map[string]bool   // room + " " + linked user ID
+	memos   map[string]*memo  // room -> what we have said in it
+	asks    map[string]string // question's event ID -> occurrence
+	notOurs map[string]bool   // rooms looked for and not found
+	txns    map[string]bool   // transactions taken
+	txnList []string          // the same, oldest first
+	busy    sync.WaitGroup    // entries queued and not yet done
+	inMu    sync.Mutex        // one transaction at a time
 
 	Sent, Failed atomic.Int64
-	lastErr      atomic.Value
+	// From Matrix: entries taken into the log, events dropped as our
+	// own coming back, and events from accounts nobody linked.
+	Taken, Echoes, Strangers atomic.Int64
+	lastErr                  atomic.Value
 }
 
-// NewMirror reads as_token from the registration file Zendrite loads.
+// NewMirror reads the tokens and the bot's name from the
+// registration file Zendrite loads.
 func NewMirror(base, reg, server string, s *Store) (*Mirror, error) {
 	f, err := os.Open(reg)
 	if err != nil {
@@ -62,32 +111,69 @@ func NewMirror(base, reg, server string, s *Store) (*Mirror, error) {
 	}
 	defer f.Close()
 	var token, hsToken string
+	bot := "samskipnad"
 	sc := bufio.NewScanner(f)
 	for sc.Scan() {
 		k, v, ok := strings.Cut(strings.TrimSpace(sc.Text()), ":")
-		if ok && k == "as_token" {
-			token = strings.TrimSpace(v)
-		}
-		if ok && k == "hs_token" {
-			hsToken = strings.TrimSpace(v)
+		v = strings.Trim(strings.TrimSpace(v), `"'`)
+		switch {
+		case !ok:
+		case k == "as_token":
+			token = v
+		case k == "hs_token":
+			hsToken = v
+		case k == "sender_localpart":
+			bot = v
 		}
 	}
 	if token == "" {
 		return nil, fmt.Errorf("%s: no as_token", reg)
 	}
+	m := newMirror(base, server, s)
+	m.token, m.hsToken = token, hsToken
+	m.bot = "@" + bot + ":" + server
+	return m, nil
+}
+
+func newMirror(base, server string, s *Store) *Mirror {
 	return &Mirror{
-		base: strings.TrimRight(base, "/"), token: token,
-		hsToken: hsToken, server: server, store: s,
-		http:   &http.Client{Timeout: 20 * time.Second},
-		queues: map[string]chan Entry{},
-		rooms:  map[string]string{},
-		users:  map[string]bool{},
-		joined: map[string]bool{},
-	}, nil
+		base: strings.TrimRight(base, "/"), server: server,
+		bot: "@samskipnad:" + server, store: s,
+		http:    &http.Client{Timeout: 20 * time.Second},
+		now:     time.Now,
+		queues:  map[string]chan Entry{},
+		rooms:   map[string]string{},
+		users:   map[string]bool{},
+		joined:  map[string]bool{},
+		invited: map[string]bool{},
+		memos:   map[string]*memo{},
+		asks:    map[string]string{},
+		notOurs: map[string]bool{},
+		txns:    map[string]bool{},
+	}
 }
 
 func (m *Mirror) uid(id string) string {
 	return "@" + prefix + id + ":" + m.server
+}
+
+// mx is the user ID Samskipnad writes as: a person's, or the bot's
+// for "".
+func (m *Mirror) mx(id string) string {
+	if id == "" {
+		return m.bot
+	}
+	return m.uid(id)
+}
+
+// ours says whether Samskipnad itself wrote as this user: the bot,
+// or anyone in its namespace. Nobody else can write as them.
+func (m *Mirror) ours(user string) bool {
+	if user == m.bot {
+		return true
+	}
+	local, ok := strings.CutPrefix(user, "@"+prefix)
+	return ok && strings.HasSuffix(local, ":"+m.server)
 }
 
 func (m *Mirror) alias(local string) string {
@@ -105,18 +191,65 @@ func (m *Mirror) Send(e Entry) {
 		go m.work(q)
 	}
 	m.mu.Unlock()
+	m.busy.Add(1)
 	q <- e
 }
 
 func (m *Mirror) work(q chan Entry) {
 	for e := range q {
 		err := m.apply(e)
+		m.busy.Done()
 		if err == nil {
 			continue
 		}
 		m.Failed.Add(1)
 		m.lastErr.Store(fmt.Sprintf("entry %d: %v", e.Seq, err))
 		log.Printf("matrix: entry %d (%s): %v", e.Seq, e.Op, err)
+	}
+}
+
+// idle waits until everything queued so far is done.
+func (m *Mirror) idle() { m.busy.Wait() }
+
+// self queues work the mirror gives itself.
+func (m *Mirror) self(op string, v any) {
+	b, _ := json.Marshal(v)
+	m.Send(Entry{Op: op, Data: b})
+}
+
+// Tick posts the questions that come due, each `every`, for ever.
+func (m *Mirror) Tick(every time.Duration) {
+	for range time.Tick(every) {
+		m.askAll()
+	}
+}
+
+func (m *Mirror) askAll() {
+	var uids []string
+	m.store.Read(func(st State, _ []Entry) {
+		for uid := range st.Events {
+			uids = append(uids, uid)
+		}
+	})
+	for _, uid := range uids {
+		m.self(opAsk, map[string]string{"event": uid})
+	}
+}
+
+// welcome invites a person's newly linked account into the rooms of
+// every group they belong to.
+func (m *Mirror) welcome(person string) {
+	var gids []string
+	m.store.Read(func(st State, _ []Entry) {
+		for gid := range st.Groups {
+			if st.Related(gid, person) {
+				gids = append(gids, gid)
+			}
+		}
+	})
+	for _, gid := range gids {
+		m.self(opWelcome, map[string]string{
+			"person": person, "group": gid})
 	}
 }
 
@@ -138,9 +271,9 @@ func (m *Mirror) groupOf(e Entry) string {
 		switch e.Op {
 		case OpGroup:
 			g = v.ID
-		case OpEvent, OpRequest:
+		case OpEvent, OpRequest, OpJoin, OpMessage, opWelcome:
 			g = v.Group
-		case OpRSVP:
+		case OpRSVP, opAsk:
 			g = st.Events[v.Event].Group
 		case OpSettle:
 			g = st.Requests[v.Request].Group
@@ -176,15 +309,46 @@ func (m *Mirror) apply(e Entry) error {
 		if err != nil {
 			return err
 		}
-		return m.join(space, owner, j.Person)
+		if err := m.join(space, owner, j.Person); err != nil {
+			return err
+		}
+		var gs []string
+		m.store.Read(func(st State, _ []Entry) {
+			gs = st.People[j.Person].Guardians
+		})
+		for _, p := range append([]string{j.Person}, gs...) {
+			if err := m.welcomeTo(p, j.Group); err != nil {
+				return err
+			}
+		}
+		return nil
 	case OpEvent:
 		var ev Event
 		json.Unmarshal(e.Data, &ev)
-		return m.event(ev)
+		if err := m.event(ev); err != nil {
+			return err
+		}
+		return m.ask(ev.UID)
 	case OpRSVP:
 		var r RSVP
 		json.Unmarshal(e.Data, &r)
-		return m.rsvp(r)
+		return m.rsvp(e.By, r)
+	case OpMessage:
+		var msg Message
+		json.Unmarshal(e.Data, &msg)
+		if msg.Matrix != "" {
+			// Written in Matrix: it is there already.
+			return nil
+		}
+		return m.say(e, msg)
+	case opAsk:
+		var v struct{ Event string }
+		json.Unmarshal(e.Data, &v)
+		return m.ask(v.Event)
+	case opWelcome:
+		var v struct{ Person, Group string }
+		json.Unmarshal(e.Data, &v)
+		return m.welcomeTo(v.Person, v.Group)
 	case OpRequest:
 		var p PaymentRequest
 		json.Unmarshal(e.Data, &p)
@@ -243,12 +407,93 @@ func (m *Mirror) group(g Group) error {
 			return err
 		}
 	}
+	chat, err := m.groupChat(g, space)
+	if err != nil {
+		return err
+	}
+	var people []string
+	m.store.Read(func(st State, _ []Entry) {
+		people = relatedPeople(st, g.ID)
+	})
+	m.inviteLinked(space, owner, people...)
+	m.inviteLinked(chat, owner, people...)
 	return nil
+}
+
+// groupChat is the group's own room for talk, in its Space. Anyone in
+// the Space may join it (Matrix's "restricted" rule).
+func (m *Mirror) groupChat(g Group, space string) (string, error) {
+	owner := g.Organizers[0]
+	room, err := m.room(owner, chatAlias(g.ID), map[string]any{
+		"name":                         g.Name,
+		"preset":                       "private_chat",
+		"power_level_content_override": m.power(g, nil),
+	})
+	if err != nil {
+		return "", err
+	}
+	via := map[string]any{"via": []string{m.server}}
+	steps := []struct {
+		in, typ, key string
+		c            any
+	}{
+		{room, "m.room.join_rules", "",
+			joinRule(JoinRestricted, space)},
+		{room, "m.space.parent", space, via},
+		{space, "m.space.child", room, via},
+	}
+	for _, s := range steps {
+		if err := m.state(owner, s.in, s.typ, s.key, s.c); err != nil {
+			return "", err
+		}
+	}
+	return room, m.join(room, owner, "")
+}
+
+// chatAlias is the local alias of a group's chat room, beside its
+// Space's g_<gid>.
+func chatAlias(gid string) string { return "g_" + gid + "_chat" }
+
+// chatOf reads a group's id back out of chatAlias.
+func chatOf(local string) (string, bool) {
+	g, ok := strings.CutPrefix(local, "g_")
+	if !ok {
+		return "", false
+	}
+	return strings.CutSuffix(g, "_chat")
+}
+
+// relatedPeople: everyone who sees a group's rooms. Organizers,
+// members, and the guardians of members.
+func relatedPeople(st State, gid string) []string {
+	g := st.Groups[gid]
+	seen := map[string]bool{}
+	var out []string
+	add := func(id string) {
+		if !seen[id] {
+			seen[id] = true
+			out = append(out, id)
+		}
+	}
+	for _, id := range g.Organizers {
+		add(id)
+	}
+	for _, id := range g.Members {
+		add(id)
+		for _, p := range st.People[id].Guardians {
+			add(p)
+		}
+	}
+	return out
 }
 
 func (m *Mirror) event(ev Event) error {
 	var g Group
-	m.store.Read(func(st State, _ []Entry) { g = st.Groups[ev.Group] })
+	var people []string
+	m.store.Read(func(st State, _ []Entry) {
+		g = st.Groups[ev.Group]
+		people = relatedPeople(st, ev.Group)
+	})
 	owner := g.Organizers[0]
 	space, err := m.find("g_" + ev.Group)
 	if err != nil {
@@ -278,42 +523,62 @@ func (m *Mirror) event(ev Event) error {
 			return err
 		}
 	}
+	// The bot asks the questions in the room.
+	if err := m.join(room, owner, ""); err != nil {
+		return err
+	}
+	// Everyone is asked: everyone's own account is invited. At a
+	// booking or a drop-in, only those who say yes (rsvp, below).
+	if ev.JoinMode == JoinInvite {
+		m.inviteLinked(room, owner, people...)
+	}
 	return nil
+}
+
+// enter puts a person's puppet in an event's room, or in a group's
+// chat (mode restricted, gid the group).
+func (m *Mirror) enter(room, gid, mode, owner, who string) error {
+	switch mode {
+	case JoinRestricted:
+		// Joining the space first is what lets Matrix's own
+		// "restricted" rule admit them to the class.
+		space, err := m.find("g_" + gid)
+		if err != nil {
+			return err
+		}
+		if err := m.join(space, owner, who); err != nil {
+			return err
+		}
+		return m.join(room, "", who)
+	case JoinFree:
+		return m.join(room, "", who)
+	}
+	return m.join(room, owner, who)
 }
 
 // rsvp: Store.check has already decided who may answer for whom; here
 // the answer is written as the participant, so the homeserver's own
 // rule (only you write your key) holds as well.
-func (m *Mirror) rsvp(r RSVP) error {
+func (m *Mirror) rsvp(by string, r RSVP) error {
 	var ev Event
 	var owner string
+	var gs []string
 	m.store.Read(func(st State, _ []Entry) {
 		ev = st.Events[r.Event]
 		owner = st.Groups[ev.Group].Organizers[0]
+		gs = st.People[r.For].Guardians
 	})
 	room, err := m.find("e_" + ev.UID)
 	if err != nil {
 		return err
 	}
-	switch ev.JoinMode {
-	case JoinRestricted:
-		// Joining the space first is what lets Matrix's own
-		// "restricted" rule admit them to the class.
-		space, err := m.find("g_" + ev.Group)
-		if err != nil {
-			return err
-		}
-		if err := m.join(space, owner, r.For); err != nil {
-			return err
-		}
-		err = m.join(room, "", r.For)
-	case JoinFree:
-		err = m.join(room, "", r.For)
-	default:
-		err = m.join(room, owner, r.For)
-	}
+	err = m.enter(room, ev.Group, ev.JoinMode, owner, r.For)
 	if err != nil {
 		return err
+	}
+	if r.Status == "accepted" {
+		m.inviteLinked(room, owner,
+			append([]string{r.For, by}, gs...)...)
 	}
 	typ, key := matrixNS+".rsvp", m.uid(r.For)
 	c := map[string]any{}
@@ -332,6 +597,285 @@ func (m *Mirror) rsvp(r RSVP) error {
 		c["recurrenceOverrides"] = weeks
 	}
 	return m.state(r.For, room, typ, key, c)
+}
+
+// say sends a message written on the web into Matrix, as the person
+// who wrote it. It carries its log entry's number, so a restart that
+// replays the log does not say it twice (memo, below).
+func (m *Mirror) say(e Entry, msg Message) error {
+	var g Group
+	var ev Event
+	m.store.Read(func(st State, _ []Entry) {
+		g = st.Groups[msg.Group]
+		ev = st.Events[msg.Event]
+	})
+	owner := g.Organizers[0]
+	local, mode := chatAlias(g.ID), JoinRestricted
+	if msg.Event != "" {
+		local, mode = "e_"+msg.Event, ev.JoinMode
+	}
+	room, err := m.find(local)
+	if err != nil {
+		return err
+	}
+	if err := m.enter(room, g.ID, mode, owner, e.By); err != nil {
+		return err
+	}
+	said, err := m.memo(room)
+	if err != nil {
+		return err
+	}
+	if said.entries[e.Seq] {
+		return nil
+	}
+	err = m.send(e.By, room, "m.room.message", fmt.Sprint("e", e.Seq),
+		map[string]any{"msgtype": "m.text", "body": msg.Body,
+			matrixNS + ".entry": e.Seq})
+	if err == nil {
+		said.entries[e.Seq] = true
+	}
+	return err
+}
+
+// ask posts the bot's question for each sitting of an event that is
+// coming up: once for a single event, and a week or so ahead for a
+// weekly one. A reply or a reaction to it is an answer
+// (appservice.go). Each carries the sitting it asks about, so it is
+// asked once however often this runs.
+func (m *Mirror) ask(uid string) error {
+	var ev Event
+	var owner string
+	m.store.Read(func(st State, _ []Entry) {
+		ev = st.Events[uid]
+		if g := st.Groups[ev.Group]; len(g.Organizers) > 0 {
+			owner = g.Organizers[0]
+		}
+	})
+	if ev.UID == "" || owner == "" || ev.Status == "cancelled" {
+		return nil
+	}
+	room, err := m.find("e_" + uid)
+	if err != nil {
+		return err
+	}
+	if err := m.join(room, owner, ""); err != nil {
+		return err
+	}
+	said, err := m.memo(room)
+	if err != nil {
+		return err
+	}
+	now := m.now()
+	weekly := len(ev.RecurrenceRules) > 0
+	for _, o := range ev.all() {
+		if weekly && o.Start.After(now.Add(askAhead)) {
+			break
+		}
+		if !o.End.After(now) || said.asked[o.Key()] {
+			continue
+		}
+		err := m.send("", room, "m.room.message", "q."+o.Key(),
+			map[string]any{"msgtype": "m.text",
+				"body":                   question(o),
+				matrixNS + ".occurrence": o.Key()})
+		if err != nil {
+			return err
+		}
+		said.asked[o.Key()] = true
+	}
+	return nil
+}
+
+// question is what the bot asks, in words any client shows.
+func question(o Occurrence) string {
+	when := o.Event.Title + ", " +
+		o.Start.Format("Monday 2 January at 15:04") + "."
+	switch o.Event.JoinMode {
+	case JoinRestricted:
+		return when + " Reply yes to this to book a place, or no " +
+			"to give yours back. Or react 👍 or 👎."
+	case JoinFree:
+		return when + " Coming? Reply yes or no to this, " +
+			"or react 👍 or 👎."
+	}
+	return when + " Coming? Reply yes, no or maybe to this, or " +
+		"react 👍, 👎 or 🤔. For a child, add their name " +
+		"after it."
+}
+
+// welcomeTo invites a person's own account to a group's rooms: the
+// Space, its chat, every event where everyone is asked, and the
+// others where they or a child said yes.
+func (m *Mirror) welcomeTo(person, gid string) error {
+	if m.links == nil || m.links.Of(person).MXID == "" {
+		return nil
+	}
+	var owner string
+	var events []string
+	m.store.Read(func(st State, _ []Entry) {
+		owner = st.Groups[gid].Organizers[0]
+		mine := append([]string{person}, st.Children(person)...)
+		for _, ev := range st.Events {
+			if ev.Group != gid {
+				continue
+			}
+			if ev.JoinMode == JoinInvite ||
+				saidYes(st, ev, mine) {
+				events = append(events, ev.UID)
+			}
+		}
+	})
+	for _, local := range append([]string{"g_" + gid, chatAlias(gid)},
+		prefixed("e_", events)...) {
+		room, err := m.find(local)
+		if err != nil {
+			return err
+		}
+		m.inviteLinked(room, owner, person)
+	}
+	return nil
+}
+
+func prefixed(p string, ss []string) []string {
+	out := make([]string, len(ss))
+	for i, s := range ss {
+		out[i] = p + s
+	}
+	return out
+}
+
+// saidYes: one of these people said yes to some sitting of ev.
+func saidYes(st State, ev Event, people []string) bool {
+	for _, o := range ev.all() {
+		for _, p := range people {
+			if st.Replies[o.Key()][p].Status == "accepted" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// inviteLinked asks people's own Matrix accounts into a room. It
+// never stops the copy: someone who left or refused stays out, and a
+// failure is only written down.
+func (m *Mirror) inviteLinked(room, inviter string, people ...string) {
+	if m.links == nil {
+		return
+	}
+	for _, p := range people {
+		user := m.links.Of(p).MXID
+		if user == "" {
+			continue
+		}
+		k := room + " " + user
+		m.mu.Lock()
+		done := m.invited[k]
+		m.mu.Unlock()
+		if done {
+			continue
+		}
+		err := m.call("POST", inviter, "/rooms/"+esc1(room)+"/invite",
+			map[string]any{"user_id": user}, nil)
+		if err != nil && !alreadyIn(err) {
+			log.Printf("matrix: inviting %s: %v", user, err)
+			continue
+		}
+		m.mu.Lock()
+		m.invited[k] = true
+		m.mu.Unlock()
+	}
+}
+
+// sendCode sends a linking code to a Matrix account, in a room of the
+// bot's and theirs. dm is that room from last time, if any.
+func (m *Mirror) sendCode(user, dm, code string) (string, error) {
+	if dm == "" {
+		var out struct {
+			RoomID string `json:"room_id"`
+		}
+		err := m.call("POST", "", "/createRoom", map[string]any{
+			"preset": "trusted_private_chat", "is_direct": true,
+			"invite": []string{user}, "name": "Samskipnad",
+		}, &out)
+		if err != nil {
+			return "", err
+		}
+		dm = out.RoomID
+	} else {
+		// They may have left it since.
+		err := m.call("POST", "", "/rooms/"+esc1(dm)+"/invite",
+			map[string]any{"user_id": user}, nil)
+		if err != nil && !alreadyIn(err) {
+			return "", err
+		}
+	}
+	body := "Your Samskipnad code is " + code + ". Type it on the " +
+		"page where you asked for it. If you did not ask, ignore " +
+		"this: nothing happens without the code."
+	err := m.send("", dm, "m.room.message", "code."+code+"."+
+		fmt.Sprint(m.now().UnixNano()),
+		map[string]any{"msgtype": "m.text", "body": body})
+	return dm, err
+}
+
+// ---------- what we have said ----------
+
+// memo is what Samskipnad has already said in a room: the log entries
+// sent as messages, and the questions asked. Read once from the
+// room's history, then kept up to date.
+type memo struct {
+	entries map[int]bool
+	asked   map[string]bool
+}
+
+func (m *Mirror) memo(room string) (*memo, error) {
+	m.mu.Lock()
+	x := m.memos[room]
+	m.mu.Unlock()
+	if x != nil {
+		return x, nil
+	}
+	x = &memo{entries: map[int]bool{}, asked: map[string]bool{}}
+	filter := url.QueryEscape(`{"types":["m.room.message"]}`)
+	from := ""
+	for range 1000 {
+		q := "?dir=b&limit=100&filter=" + filter
+		if from != "" {
+			q += "&from=" + url.QueryEscape(from)
+		}
+		var page struct {
+			Chunk []struct {
+				Sender  string         `json:"sender"`
+				Content map[string]any `json:"content"`
+			} `json:"chunk"`
+			End string `json:"end"`
+		}
+		err := m.get("", "/rooms/"+esc1(room)+"/messages"+q, &page)
+		if err != nil {
+			return nil, err
+		}
+		for _, ev := range page.Chunk {
+			if !m.ours(ev.Sender) {
+				continue
+			}
+			c := ev.Content
+			if n, ok := c[matrixNS+".entry"].(float64); ok {
+				x.entries[int(n)] = true
+			}
+			if k, ok := c[matrixNS+".occurrence"].(string); ok {
+				x.asked[k] = true
+			}
+		}
+		if len(page.Chunk) == 0 || page.End == "" || page.End == from {
+			break
+		}
+		from = page.End
+	}
+	m.mu.Lock()
+	m.memos[room] = x
+	m.mu.Unlock()
+	return x, nil
 }
 
 func (m *Mirror) groupState(gid, typ, key string, c any) error {
@@ -421,7 +965,8 @@ func (m *Mirror) find(local string) (string, error) {
 	return out.RoomID, nil
 }
 
-// join puts who in room; inviter (if any) invites first.
+// join puts who in room; inviter (if any) invites first. who "" is
+// the bot.
 func (m *Mirror) join(room, inviter, who string) error {
 	k := room + " " + who
 	m.mu.Lock()
@@ -430,13 +975,24 @@ func (m *Mirror) join(room, inviter, who string) error {
 	if done {
 		return nil
 	}
-	if err := m.user(who); err != nil {
-		return err
+	if who != "" {
+		if err := m.user(who); err != nil {
+			return err
+		}
 	}
 	if inviter != "" && inviter != who {
 		err := m.call("POST", inviter, "/rooms/"+esc1(room)+"/invite",
-			map[string]any{"user_id": m.uid(who)}, nil)
-		if err != nil && !alreadyIn(err) {
+			map[string]any{"user_id": m.mx(who)}, nil)
+		if alreadyIn(err) {
+			// In already. Joining again would be checked
+			// against a "restricted" rule, which the bot,
+			// outside the Space, does not meet.
+			m.mu.Lock()
+			m.joined[k] = true
+			m.mu.Unlock()
+			return nil
+		}
+		if err != nil {
 			return err
 		}
 	}
@@ -452,6 +1008,9 @@ func (m *Mirror) join(room, inviter, who string) error {
 }
 
 func alreadyIn(err error) bool {
+	if err == nil {
+		return false
+	}
 	s := err.Error()
 	return strings.Contains(s, "already in the room") ||
 		strings.Contains(s, "already joined")
@@ -474,12 +1033,42 @@ func (m *Mirror) get(as, path string, out any) error {
 	return m.call("GET", as, path, nil, out)
 }
 
+// send puts one event in a room's timeline. txn makes it safe to
+// repeat: the homeserver keeps the first and returns it again.
+func (m *Mirror) send(as, room, typ, txn string, c any) error {
+	return m.put(as, "/rooms/"+esc1(room)+"/send/"+esc1(typ)+"/"+
+		esc1(txn), c)
+}
+
+// mxError is the homeserver saying no.
+type mxError struct {
+	Method, Path string
+	Code         int
+	Body         []byte
+}
+
+func (e *mxError) Error() string {
+	return fmt.Sprintf("%s %s: %d %s", e.Method, e.Path, e.Code,
+		bytes.TrimSpace(e.Body))
+}
+
+// refused: the homeserver answered, and the answer was no. Anything
+// else (it did not answer, or failed itself) may go better later.
+func refused(err error) bool {
+	var e *mxError
+	return errors.As(err, &e) && e.Code >= 400 && e.Code < 500
+}
+
 // call makes one client-server request, as user `as` (by identity
 // assertion) or as the application service itself when as is "".
 func (m *Mirror) call(method, as, path string, body, out any) error {
 	u := m.base + "/_matrix/client/v3" + path
 	if as != "" {
-		u += "?user_id=" + url.QueryEscape(m.uid(as))
+		sep := "?"
+		if strings.Contains(path, "?") {
+			sep = "&"
+		}
+		u += sep + "user_id=" + url.QueryEscape(m.uid(as))
 	}
 	var payload []byte
 	if body != nil {
@@ -506,8 +1095,7 @@ func (m *Mirror) call(method, as, path string, body, out any) error {
 			continue
 		}
 		if code >= 300 {
-			return fmt.Errorf("%s %s: %d %s", method, path,
-				code, bytes.TrimSpace(b))
+			return &mxError{method, path, code, b}
 		}
 		m.Sent.Add(1)
 		if out != nil {

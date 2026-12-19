@@ -324,9 +324,12 @@ func webfinger(gid, host, base string) map[string]any {
 
 // ---------- Matrix (dry run) ----------
 
-// matrixNS is a placeholder. Custom event types need a reverse-domain
-// prefix the project owns; choosing it is in the README's naming list.
-const matrixNS = "com.example"
+// matrixNS is the prefix of Samskipnad's own Matrix event types. The
+// spec asks for a reverse-domain name the project owns; this is the
+// homeserver's own name, samskipnad.tail3b07b9.ts.net, turned round.
+// Types are read by every client that ever sees them, so it stays
+// even if Samskipnad later gets a domain of its own.
+const matrixNS = "net.ts.tail3b07b9.samskipnad"
 
 func mxid(id string) string { return "@" + id + ":example.org" }
 
@@ -477,6 +480,19 @@ func matrixDryRun(st State, log []Entry) []MatrixEvent {
 			if v.For != e.By {
 				me.Refused = refusedProxy
 			}
+		case OpMessage:
+			var v Message
+			json.Unmarshal(e.Data, &v)
+			if v.Matrix != "" {
+				continue // written in Matrix; it is there
+			}
+			rm := room(v.Event)
+			if v.Event == "" {
+				rm = "!" + chatAlias(v.Group) + ":example.org"
+			}
+			m.add(e, rm, "m.room.message", "", map[string]any{
+				"msgtype": "m.text", "body": v.Body,
+				matrixNS + ".entry": e.Seq})
 		case OpRequest:
 			var p PaymentRequest
 			json.Unmarshal(e.Data, &p)

@@ -212,11 +212,13 @@ from source at v4.0.0, with SQLite and federation off:
     bin/zendrite -config zendrite.yaml -http-bind-address 127.0.0.1:8102
 
 `appservices/samskipnad.yaml` registers Samskipnad as an
-*application service*: `url: null`, an `as_token`, and an exclusive
-user namespace `@demo_.*:localhost`. Then:
+*application service*: a `url` where the app listens (the
+homeserver pushes events there), an `as_token` and `hs_token`, and
+an exclusive user and alias namespace `@samskipnad_.*:localhost`,
+`#samskipnad_.*:localhost`. `deploy/heim` has the real one. Then:
 
     go run ./cmd/samskipnad -log /tmp/groups.jsonl \
-      -matrix http://127.0.0.1:8102 \
+      -matrix http://127.0.0.1:8102 -matrix-server localhost \
       -matrix-registration path/to/appservices/samskipnad.yaml
 
 At start, the whole log is replayed into Matrix. That takes about 25
@@ -273,8 +275,9 @@ knowing who else booked Monday's class.
 
 ## The log
 
-Six operations, all in `model.go`: `person.put`, `group.put`,
-`event.put`, `rsvp`, `payment.request` and `payment.settle`. Every
+The operations, all in `model.go`: `person.put`, `group.put`,
+`group.join`, `event.put`, `rsvp`, `form.answer`, `message.post`,
+`payment.request` and `payment.settle`. Every
 entry is checked against the state before it, including on replay, so
 a log from another server is not trusted just because it is a log.
 
@@ -386,8 +389,11 @@ the company. It leaves out roles and money.
 
 All names here are placeholders. The ones that end up on the wire:
 
-- the reverse-domain prefix for Matrix event types (now `com.example`)
-- the application service's user and alias namespace (now `demo_`)
+- the reverse-domain prefix for Matrix event types: chosen
+  2026-12-19 by Matrix's convention, the homeserver's name turned
+  round, `net.ts.tail3b07b9.samskipnad`
+- the application service's user and alias namespace: chosen the
+  same day the way bridges do it, `samskipnad_`
 - the six operation names in the log
 - the folder name, and the word for "group" in the interface
 - the screens' routes (`/create`, `/e/`, `/dokk/`, `/groups`, `/g/`,
@@ -403,7 +409,7 @@ All names here are placeholders. The ones that end up on the wire:
 
 `mirror.go`. Each group is a Space; each event (a weekly series
 counts as one) is a room inside it, found again by its alias
-(`#demo_e_<uid>`). Join rules follow `joinMode`: a studio member
+(`#samskipnad_e_<uid>`). Join rules follow `joinMode`: a studio member
 joins the studio's Space first, and Matrix's own `restricted` rule
 then lets them into the class room.
 
@@ -411,16 +417,80 @@ One goroutine per group. A studio's 150 members booking at once do
 not queue behind the football team, and order inside each group is
 kept.
 
-The copy only goes one way so far: the log is the truth and Matrix
-follows it. The next step is the other way, so that a change made in
-any Matrix client comes back into the log. That is what makes Matrix
-the place the group actually lives, and what makes moving a group
-between servers a matter of Matrix's own replication.
+Each group also gets its own chat room in its Space
+(`#samskipnad_g_<gid>_chat`), which anyone in the Space may join.
+
+## Matrix both ways
+
+Since 2026-12-19 what members write in Matrix comes back into the
+log (`appservice.go`). The log is still the truth; Matrix is where
+people talk.
+
+**Linking.** On `/you` a member types their own Matrix ID (any
+server: `@ola:matrix.org`, or an account on Samskipnad's own). The
+bot, `@samskipnad:<server>`, opens a room with that account and
+writes a six-digit code in it. The member types the code back on
+`/you`. Now that account is theirs here: it is invited to the Space,
+the group's chat and the events they are asked to, in every group
+they belong to (`link.go`). Codes last 30 minutes, take five
+guesses, and come at most once a minute. The links sit beside the
+log in `<log>.matrix.json`, like passkeys, never in it.
+
+**Only linked accounts count.** A message from any other account (a
+stranger in a federated room, a café visitor in Element) stays in
+Matrix. A linked account then has exactly its person's rights:
+Store.check decides, as it does for the web.
+
+**Chat.** A text message in an event's room or a group's chat is a
+new op, `message.post`, in that chat. The event page and the group
+page show the same chat (`chat.go`): the list asks every three
+seconds with htmx (`hx-trigger="every 3s"`), and gets 204, which
+htmx leaves alone, until something is new. What is said on the web
+goes to Matrix as the person who said it.
+
+**Answering from Element (or any client).** For each sitting of an
+event the bot posts a question in the event's room, once: for a
+single event at once, for a weekly one about a week ahead (checked
+every hour). "Away match, Saturday 26 December at 11:00. Coming?
+Reply yes, no or maybe to this, or react 👍, 👎 or 🤔."
+
+- Reply to it (Element: hover, *Reply*) with `yes`, `no` or `maybe`;
+  `ja`, `nei`, `kanskje` work too. A parent adds names: `yes Emil`,
+  `no Aksel`, `ja Liv og Sofie`, `yes all`. With no name, the answer
+  is for yourself if you take part, otherwise for all your children
+  who do.
+- Or react to it: 👍 yes, 👎 no, 🤔 maybe.
+- The bot marks a reply it took with ✅. If the answer does not fit
+  (`maybe` for a booking, a full class is a waiting place, not a
+  refusal) it says why, as a reply.
+- A reply of five words or more is talk, and goes in the chat.
+
+Replies and reactions work in every client, which custom state
+events do not; the RSVP state event (`…rsvp`, keyed by the member's
+puppet) is still written, by the mirror, from the log. Reply words
+are the same ones an SMS answer will use later.
+
+**No echo, no doubles.** Everything Samskipnad writes comes back to
+it from the homeserver. Events from the bot or a puppet are dropped.
+What came from Matrix carries its Matrix event id in the log entry
+(`"matrix": "$…"`) and is never sent back; the same event id is
+refused a second time, so a transaction sent twice changes nothing,
+even after a restart. Going out, a message carries its log entry
+number and a question the sitting it asks about; at start the
+mirror reads a room's history once before writing in it, so a
+replay says nothing twice.
 
 ## Not done
 
-Nothing goes to the fediverse: no HTTP signatures, no inbox. Matrix
-is one-way (above). Cancelling a booking does not leave the room.
+Nothing goes to the fediverse: no HTTP signatures, no inbox.
+Cancelling a booking does not leave the room.
+
+Matrix both ways: pictures, files, edits and deletions in Matrix are
+not taken into the log, and taking back a reaction does not take
+back the answer (give another). Unlinking does not take the account
+out of the rooms. Someone who left a room is invited again when the
+app restarts. An RSVP state event written in a client by hand
+(devtools) is not read; only replies and reactions are.
 
 The screens: passkeys have only been tested with a software key in
 `passkey_test.go`, not yet with a real phone. A passkey cannot be
