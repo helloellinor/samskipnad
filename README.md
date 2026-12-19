@@ -46,5 +46,9 @@ but unstyled, and the answer panel along the bottom does not open.
 ActivityPub and Matrix, how it runs on heim, the research notes and
 what is not done yet.
 
+`deploy/heim/README.md` is how Samskipnad and its own Matrix
+homeserver (Zendrite) run on heim at
+https://samskipnad.tail3b07b9.ts.net: restart, upgrade, accounts.
+
 The old studio booking app (Stripe, classes, punch cards) was retired
 on 2026-12-19. It is in the history: `git checkout 3d3f5bd`.

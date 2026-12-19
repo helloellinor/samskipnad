@@ -91,6 +91,9 @@ func main() {
 	app := &App{s: s, ses: ses, pk: pk, files: files, dev: *dev}
 	app.routes(mux)
 	app.passkeyRoutes(mux)
+	if mirror != nil {
+		mirror.appRoutes(mux)
+	}
 	log.Fatal(http.ListenAndServe(*addr, mux))
 }
 
