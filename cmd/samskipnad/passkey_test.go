@@ -12,6 +12,7 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -22,6 +23,7 @@ const testOrigin = "https://samskipnad.example"
 
 type fakeBrowser struct {
 	t      *testing.T
+	app    *App
 	srv    *httptest.Server
 	key    *ecdsa.PrivateKey
 	cookie *http.Cookie
@@ -36,7 +38,16 @@ func newTestApp(t *testing.T) *fakeBrowser {
 	app.routes(mux)
 	app.passkeyRoutes(mux)
 	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	return &fakeBrowser{t: t, srv: httptest.NewServer(mux), key: key}
+	return &fakeBrowser{t: t, app: app, srv: httptest.NewServer(mux),
+		key: key}
+}
+
+// made is what navigator.credentials.create hands back, for Per.
+func (b *fakeBrowser) made(challenge, user string) map[string]any {
+	spki, _ := x509.MarshalPKIXPublicKey(&b.key.PublicKey)
+	return map[string]any{"name": "Per", "user": user, "id": "cred-1",
+		"key": enc(spki), "alg": -7, "clientDataJSON": enc(
+			clientData("webauthn.create", challenge, testOrigin))}
 }
 
 var enc = base64.RawURLEncoding.EncodeToString
@@ -83,6 +94,54 @@ func (b *fakeBrowser) assertion(user, origin string) map[string]string {
 	return map[string]string{"id": "cred-1", "user": user,
 		"clientDataJSON": enc(cd), "authenticatorData": enc(ad),
 		"signature": enc(sig)}
+}
+
+// The address the sign-in limit counts: a client cannot name its own
+// with X-Forwarded-For; only a proxy on this machine can, and only
+// in the entry it adds last.
+func TestClientAddr(t *testing.T) {
+	for _, c := range []struct{ remote, fwd, want string }{
+		{"203.0.113.7:5000", "", "203.0.113.7"},
+		{"203.0.113.7:5000", "1.2.3.4", "203.0.113.7"},
+		{"[2001:db8::1]:5000", "1.2.3.4", "2001:db8::1"},
+		{"127.0.0.1:5000", "", "127.0.0.1"},
+		{"127.0.0.1:5000", "198.51.100.9", "198.51.100.9"},
+		{"127.0.0.1:5000", "1.2.3.4, 198.51.100.9", "198.51.100.9"},
+		{"[::1]:5000", "1.2.3.4,198.51.100.9", "198.51.100.9"},
+		{"127.0.0.1:5000", " , ", "127.0.0.1"},
+	} {
+		r := httptest.NewRequest("POST", "/account-recovery", nil)
+		r.RemoteAddr = c.remote
+		if c.fwd != "" {
+			r.Header.Set("X-Forwarded-For", c.fwd)
+		}
+		if got := clientAddr(r); got != c.want {
+			t.Errorf("%s + %q: %s, want %s", c.remote, c.fwd,
+				got, c.want)
+		}
+	}
+	// Two forwarded headers: the proxy's is the last line.
+	r := httptest.NewRequest("POST", "/account-recovery", nil)
+	r.RemoteAddr = "127.0.0.1:5000"
+	r.Header.Add("X-Forwarded-For", "1.2.3.4")
+	r.Header.Add("X-Forwarded-For", "198.51.100.9")
+	if got := clientAddr(r); got != "198.51.100.9" {
+		t.Errorf("two headers: %s", got)
+	}
+
+	// A client from outside that names a new address each time is
+	// still stopped after thirty.
+	pk, _ := newPasskeys("", "")
+	stopped := false
+	for i := range 40 {
+		r := httptest.NewRequest("POST", "/account-recovery", nil)
+		r.RemoteAddr = "203.0.113.7:5000"
+		r.Header.Set("X-Forwarded-For", fmt.Sprintf("10.0.0.%d", i))
+		stopped = stopped || !pk.allow(r)
+	}
+	if !stopped {
+		t.Error("a made-up X-Forwarded-For got past the limit")
+	}
 }
 
 func TestPasskeyRoundTrip(t *testing.T) {

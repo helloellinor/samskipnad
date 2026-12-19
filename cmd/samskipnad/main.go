@@ -47,7 +47,13 @@ func main() {
 	dev := flag.Bool("dev", false,
 		"the developer page and shortcuts: be anyone, see the log. "+
 			"Never on a server others can reach")
+	backupDir := flag.String("backup", "",
+		"a folder for a daily copy of the log and what is kept "+
+			"beside it (backup.go); needs -log")
 	flag.Parse()
+	if *backupDir != "" && *path == "" {
+		log.Fatal("-backup needs -log: a log in memory has no copy")
+	}
 
 	s := NewStore()
 	if err := open(s, *path); err != nil {
@@ -63,15 +69,21 @@ func main() {
 		log.Printf("mirroring to %s as an application service", *hs)
 	}
 	log.Printf("listening on http://%s", *addr)
-	keyPath, pkPath := "", ""
+	keyPath, pkPath, secPath := "", "", ""
 	if *path != "" {
 		keyPath, pkPath = *path+".key", *path+".passkeys.json"
+		secPath = *path + ".secrets.json"
 	}
 	ses, err := newSessions(keyPath)
 	if err != nil {
 		log.Fatal(err)
 	}
+	sec, err := newSecrets(secPath)
+	if err != nil {
+		log.Fatal(err)
+	}
 	ses.Secure = strings.HasPrefix(*origin, "https://")
+	ses.sec = sec
 	pk, err := newPasskeys(pkPath, strings.TrimSuffix(*origin, "/"))
 	if err != nil {
 		log.Fatal(err)
@@ -86,15 +98,28 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	mux := routes(s, *dev)
+	if *backupDir != "" {
+		go backupDaily(s, *path, *backupDir)
+	}
+	mux := routes(s, *dev, ses)
 	styleRoutes(mux, *style)
-	app := &App{s: s, ses: ses, pk: pk, files: files, dev: *dev}
-	app.routes(mux)
-	app.passkeyRoutes(mux)
+	app := &App{s: s, ses: ses, pk: pk, sec: sec, files: files,
+		dev: *dev}
+	app.allRoutes(mux)
 	if mirror != nil {
 		mirror.appRoutes(mux)
 	}
-	log.Fatal(http.ListenAndServe(*addr, mux))
+	guard := &Guard{ses: ses, origin: pk.origin, next: mux}
+	log.Fatal(http.ListenAndServe(*addr, guard))
+}
+
+// allRoutes are the product's routes: the screens, passkeys, calendar
+// links and recovery codes.
+func (a *App) allRoutes(mux *http.ServeMux) {
+	a.routes(mux)
+	a.passkeyRoutes(mux)
+	a.feedRoutes(mux)
+	a.recoverRoutes(mux)
 }
 
 // open replays the log file if there is one, or seeds the demo.
@@ -136,7 +161,7 @@ const apType = "application/activity+json"
 // mirror is the live Matrix copy, or nil when only the dry run runs.
 var mirror *Mirror
 
-func routes(s *Store, dev bool) *http.ServeMux {
+func routes(s *Store, dev bool, ses *Sessions) *http.ServeMux {
 	mux := http.NewServeMux()
 	read := s.Read
 	// The developer page acts as anyone (?as=) and shows the whole
@@ -148,7 +173,7 @@ func routes(s *Store, dev bool) *http.ServeMux {
 		h = mux.HandleFunc
 	}
 
-	h("GET /dev", func(w W, r R) { page(s, w, r) })
+	h("GET /dev", func(w W, r R) { page(s, ses, w, r) })
 
 	h("POST /rsvp", func(w W, r R) {
 		err := s.Append(r.FormValue("as"), OpRSVP, RSVP{
@@ -200,7 +225,7 @@ func routes(s *Store, dev bool) *http.ServeMux {
 				return
 			}
 			icsHeader(w)
-			fmt.Fprint(w, groupICS(st, gid, baseURL(r)))
+			fmt.Fprint(w, groupICS(st, gid, baseURL(r), false))
 		})
 	})
 

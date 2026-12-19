@@ -24,11 +24,25 @@
   const supported = () =>
     !!window.PublicKeyCredential && !!navigator.credentials?.create;
 
+  // The page's form token (guard.go), sent with every post. Signing in
+  // changes it: the server hands the new one back, and it goes into
+  // the page's forms too, so a form sent right after still counts.
+  const meta = () => document.querySelector('meta[name="csrf"]');
+  function newToken(t) {
+    if (!t) return;
+    if (meta()) meta().content = t;
+    for (const f of document.querySelectorAll('input[name="csrf"]')) {
+      f.value = t;
+    }
+  }
+
   async function post(path, body) {
     const res = await fetch(path, { method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json",
+        "X-CSRF-Token": meta()?.content ?? "" },
       body: JSON.stringify(body ?? {}), credentials: "same-origin" });
     if (!res.ok) throw new Error((await res.text()).trim());
+    newToken(res.headers.get("X-CSRF-Token"));
     return res.status === 204 ? null : res.json();
   }
 

@@ -66,6 +66,7 @@ type pageData struct {
 	Err       string
 	LogLen    int
 	Matrix    string // live mirror status, empty when off
+	CSRF      string // the form token (guard.go)
 }
 
 // The marks are kjernekraft's booking forms (BLUEPRINT §4.3):
@@ -117,9 +118,10 @@ func buttons(mode, status string) []pageButton {
 	}
 }
 
-func page(s *Store, w W, r R) {
+func page(s *Store, ses *Sessions, w W, r R) {
 	var d pageData
 	s.Read(func(st State, l []Entry) { d = build(st, l, r) })
+	d.CSRF = ses.Token(r)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := tmpl.Execute(w, d); err != nil {
 		fmt.Fprintln(w, err)
@@ -366,6 +368,7 @@ class="{{if eq .ID $.G.ID}}here{{else if not .Mine}}other{{end}}"
 {{with .ByOther}} · answered by {{.}}{{end}}</span></td>
 <td class="act">{{if .Buttons}}
 <form method="post" action="/rsvp" class="inline">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
 <input type="hidden" name="as" value="{{$.As}}">
 <input type="hidden" name="g" value="{{$.G.ID}}">
 <input type="hidden" name="event" value="{{$o.Event.UID}}">
@@ -393,6 +396,7 @@ you can't see by name</div>{{end}}
 {{.Method}}{{else}}not paid{{end}}</span></td>
 <td class="act">{{if and $.Organizer (not .Paid)}}
 <form method="post" action="/settle" class="inline">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
 <input type="hidden" name="as" value="{{$.As}}">
 <input type="hidden" name="g" value="{{$.G.ID}}">
 <input type="hidden" name="request" value="{{$rq.ID}}">
@@ -409,6 +413,7 @@ you can't see by name</div>{{end}}
 {{if .Organizer}}
 <h2>New event</h2>
 <form method="post" action="/event" class="card">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
 <input type="hidden" name="as" value="{{.As}}">
 <input type="hidden" name="g" value="{{.G.ID}}">
 <label>Title <input name="title" required></label>

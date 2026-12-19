@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -65,6 +66,8 @@ func styleRoutes(mux *http.ServeMux, dir string) {
 type Sessions struct {
 	key    []byte
 	Secure bool // HTTPS only; set when the site is served over HTTPS
+	// How often each person was signed out everywhere; nil: never.
+	sec *Secrets
 }
 
 const cookieName = "who"
@@ -87,22 +90,32 @@ func newSessions(path string) (*Sessions, error) {
 	return &Sessions{key: key}, nil
 }
 
+// sign signs a person's id. Once they have been signed out everywhere
+// (a recovery code does that), the count is signed with it, so every
+// cookie made before stops working. Until then it is the id alone, as
+// it always was, so cookies already out there still work.
 func (s *Sessions) sign(id string) string {
 	mac := hmac.New(sha256.New, s.key)
 	mac.Write([]byte(id))
+	if n := s.sec.SignedOut(id); n > 0 {
+		mac.Write([]byte("\x00" + strconv.Itoa(n)))
+	}
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
-func (s *Sessions) Set(w W, id string) {
+// Set signs id in on this browser, and gives the cookie's value.
+func (s *Sessions) Set(w W, id string) string {
+	v := id + "." + s.sign(id)
 	http.SetCookie(w, &http.Cookie{
 		Name:     cookieName,
-		Value:    id + "." + s.sign(id),
+		Value:    v,
 		Path:     "/",
 		MaxAge:   365 * 24 * 3600,
 		HttpOnly: true,
 		Secure:   s.Secure,
 		SameSite: http.SameSiteLaxMode,
 	})
+	return v
 }
 
 // Clear forgets who you are on this browser.
@@ -117,11 +130,36 @@ func (s *Sessions) Who(r R) string {
 	if err != nil {
 		return ""
 	}
-	id, sig, ok := strings.Cut(c.Value, ".")
+	return s.check(c.Value)
+}
+
+// check is the id a cookie's value was signed for, or "".
+func (s *Sessions) check(v string) string {
+	id, sig, ok := strings.Cut(v, ".")
 	if !ok || !hmac.Equal([]byte(sig), []byte(s.sign(id))) {
 		return ""
 	}
 	return id
+}
+
+// Token is what a form on this browser carries to show it was drawn
+// here (guard.go): the sign-in cookie, signed once more. Someone not
+// signed in gets the token everyone not signed in gets, since nothing
+// about them is kept; their forms rest on the browser's word alone.
+func (s *Sessions) Token(r R) string {
+	v := ""
+	c, err := r.Cookie(cookieName)
+	if err == nil && s.check(c.Value) != "" {
+		v = c.Value
+	}
+	return s.tokenFor(v)
+}
+
+// tokenFor is the form token that goes with a sign-in cookie's value.
+func (s *Sessions) tokenFor(cookie string) string {
+	mac := hmac.New(sha256.New, s.key)
+	mac.Write([]byte("form\x00" + cookie))
+	return hex.EncodeToString(mac.Sum(nil))
 }
 
 func newID(prefix string, n int) string {
