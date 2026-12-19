@@ -5,29 +5,53 @@ package main
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"regexp"
 	"strings"
 	"testing"
 )
 
-var feedOnPage = regexp.MustCompile(`value="(http[^"]+/feed/[^"]+\.ics)"`)
+var (
+	feedOnPage = regexp.MustCompile(
+		`value="(http://[^"]+/ical/[\w-]+\.ics)"`)
+	webcalOnPage = regexp.MustCompile(
+		`<a class="btn-primary" href="(webcal://[^"]+)">`)
+)
 
-// feedOn is the calendar link a page shows.
+// feedOn is the calendar link a page shows, as a path on the site.
+// The button beside it is the same address as webcal://.
 func (v *visitor) feedOn(page string) string {
 	_, body := v.get(page)
 	m := feedOnPage.FindStringSubmatch(body)
-	if m == nil {
-		v.site.t.Fatalf("no calendar link on %s", page)
+	b := webcalOnPage.FindStringSubmatch(body)
+	if m == nil || b == nil {
+		v.site.t.Fatalf("no calendar link or button on %s", page)
+	}
+	if b[1] != "webcal://"+strings.TrimPrefix(m[1], "http://") {
+		v.site.t.Fatalf("the button %s is not the link %s", b[1], m[1])
 	}
 	return strings.TrimPrefix(m[1], v.site.srv.URL)
+}
+
+// The links say https:// and webcal:// when the site is https.
+func TestFeedLinkSchemes(t *testing.T) {
+	st := newSite(t)
+	st.app.pk.origin = "https://club.example"
+	l := st.app.feedLink(httptest.NewRequest("GET", "/you", nil),
+		personFeed("ola"))
+	if !strings.HasPrefix(l.Web, "https://club.example/ical/") ||
+		string(l.Webcal) != "webcal://"+
+			strings.TrimPrefix(l.Web, "https://") {
+		t.Errorf("links: %s %s", l.Web, l.Webcal)
+	}
 }
 
 func TestPersonalFeed(t *testing.T) {
 	st := newSite(t)
 	ola := st.visitor("ola")
 	link := ola.feedOn("/you")
-	if len(link) < len("/feed/.ics")+32 {
+	if len(link) < len("/ical/.ics")+32 {
 		t.Fatalf("a short secret: %s", link)
 	}
 	if again := ola.feedOn("/you"); again != link {
@@ -53,8 +77,10 @@ func TestPersonalFeed(t *testing.T) {
 		t.Errorf("calendar by name: %d", res.StatusCode)
 	}
 	// Guesses, and the secret without .ics, find nothing.
-	for _, p := range []string{"/feed/x.ics", "/feed/.ics",
-		strings.TrimSuffix(link, ".ics")} {
+	// So does the secret under the old working word, /feed/.
+	for _, p := range []string{"/ical/x.ics", "/ical/.ics",
+		strings.TrimSuffix(link, ".ics"),
+		strings.Replace(link, "/ical/", "/feed/", 1)} {
 		if res, _ := st.visitor("").get(p); res.StatusCode != 404 {
 			t.Errorf("%s: %d", p, res.StatusCode)
 		}

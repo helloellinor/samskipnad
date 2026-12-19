@@ -88,7 +88,11 @@ the readable group addresses in "Not done".
   browser's word. Every answer also says `X-Frame-Options:
   SAMEORIGIN`, `Referrer-Policy: same-origin` (calendar and invite
   links hold secrets) and `nosniff`.
-- **Calendar links** (`feeds.go`). `/feed/{secret}.ics`: one for each
+- **Calendar links** (`feeds.go`). `/ical/{secret}.ics` (the word is
+  iCalendar's, RFC 5545, chosen 2026-12-19). The page's button is
+  the same address as `webcal://`, so one tap subscribes; the
+  `https://` address sits under it to copy (Google Calendar's "From
+  URL" wants https). One for each
   person (on `/you`: everything they and their children are on) and
   one for each group (on the group page, for its members: all its
   events, private ones too). "New link" makes another and kills the
@@ -379,7 +383,7 @@ the company. It leaves out roles and money.
    studio class room would show all bookings to everyone in it.
    Bookings may need to go to the organizer only, not into the room.
 5. **The personal calendar feed** had no secret in its URL. Solved
-   2026-12-19: `/feed/{secret}.ics`, renewable (above).
+   2026-12-19: `/ical/{secret}.ics`, renewable (above).
 6. **Attendance** (came / did not come) is in kjernekraft's model but
    in none of the three protocols.
 7. **Studio money** (memberships, punch cards) is far richer than a
