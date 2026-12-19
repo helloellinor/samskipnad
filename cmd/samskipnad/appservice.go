@@ -407,7 +407,7 @@ func (m *Mirror) placeOf(room string) (gid, uid string, ok bool,
 			return "", "", false, err
 		}
 	}
-	if g, ok := strings.CutPrefix(local, "chat_"); ok {
+	if g, ok := chatOf(local); ok {
 		return g, "", true, nil
 	}
 	uid, ok = strings.CutPrefix(local, "e_")
@@ -446,7 +446,7 @@ func (m *Mirror) lookFor(room string) (string, bool, error) {
 			locals = append(locals, "e_"+uid)
 		}
 		for gid := range st.Groups {
-			locals = append(locals, "chat_"+gid)
+			locals = append(locals, chatAlias(gid))
 		}
 	})
 	for _, local := range locals {

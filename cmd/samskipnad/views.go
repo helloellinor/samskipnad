@@ -488,7 +488,7 @@ func matrixDryRun(st State, log []Entry) []MatrixEvent {
 			}
 			rm := room(v.Event)
 			if v.Event == "" {
-				rm = "!chat_" + v.Group + ":example.org"
+				rm = "!" + chatAlias(v.Group) + ":example.org"
 			}
 			m.add(e, rm, "m.room.message", "", map[string]any{
 				"msgtype": "m.text", "body": v.Body,

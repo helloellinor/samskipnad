@@ -373,7 +373,7 @@ func TestInboundMessage(t *testing.T) {
 		t.Errorf("sent back to Matrix %d times", n)
 	}
 	// The group's own chat room works the same way.
-	gchat := x.hs.room("chat_g12")
+	gchat := x.hs.room("g_g12_chat")
 	x.push("t2", x.event(gchat, "@nora:elsewhere.org",
 		"m.room.message", text("Kit wash rota is up.")))
 	if said := x.chat("g12", ""); len(said) != 1 || said[0].By != "nora" {
@@ -487,7 +487,7 @@ func TestInboundUnknownSenders(t *testing.T) {
 		t.Errorf("strangers counted: %d", got)
 	}
 	// Ola is in the language society, not the studio.
-	x.push("t2", x.event(x.hs.room("chat_studio"),
+	x.push("t2", x.event(x.hs.room("g_studio_chat"),
 		"@ola:elsewhere.org", "m.room.message", text("hello")))
 	if x.logLength() != n {
 		t.Error("Ola wrote in the studio's chat")
@@ -715,7 +715,7 @@ func TestLinkOnYourPage(t *testing.T) {
 	}
 	// Invited to the team's Space, its chat and its events, and to
 	// the language society's.
-	for _, alias := range []string{"g_g12", "chat_g12", "e_match",
+	for _, alias := range []string{"g_g12", "g_g12_chat", "e_match",
 		"g_maallag", "e_agm"} {
 		want := "rooms/" + regexp.QuoteMeta(x.hs.room(alias)) +
 			"/invite "

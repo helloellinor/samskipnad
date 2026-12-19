@@ -32,7 +32,7 @@ package main
 // Rooms, by alias:
 //
 //	#samskipnad_g_<group>    the group, as a Space
-//	#samskipnad_chat_<group> the group's own chat, in the Space
+//	#samskipnad_g_<group>_chat the group's own chat, in the Space
 //	#samskipnad_e_<event>    one event (a weekly series is one), with
 //	                         its chat and its questions
 //
@@ -424,7 +424,7 @@ func (m *Mirror) group(g Group) error {
 // the Space may join it (Matrix's "restricted" rule).
 func (m *Mirror) groupChat(g Group, space string) (string, error) {
 	owner := g.Organizers[0]
-	room, err := m.room(owner, "chat_"+g.ID, map[string]any{
+	room, err := m.room(owner, chatAlias(g.ID), map[string]any{
 		"name":                         g.Name,
 		"preset":                       "private_chat",
 		"power_level_content_override": m.power(g, nil),
@@ -448,6 +448,19 @@ func (m *Mirror) groupChat(g Group, space string) (string, error) {
 		}
 	}
 	return room, m.join(room, owner, "")
+}
+
+// chatAlias is the local alias of a group's chat room, beside its
+// Space's g_<gid>.
+func chatAlias(gid string) string { return "g_" + gid + "_chat" }
+
+// chatOf reads a group's id back out of chatAlias.
+func chatOf(local string) (string, bool) {
+	g, ok := strings.CutPrefix(local, "g_")
+	if !ok {
+		return "", false
+	}
+	return strings.CutSuffix(g, "_chat")
 }
 
 // relatedPeople: everyone who sees a group's rooms. Organizers,
@@ -597,7 +610,7 @@ func (m *Mirror) say(e Entry, msg Message) error {
 		ev = st.Events[msg.Event]
 	})
 	owner := g.Organizers[0]
-	local, mode := "chat_"+g.ID, JoinRestricted
+	local, mode := chatAlias(g.ID), JoinRestricted
 	if msg.Event != "" {
 		local, mode = "e_"+msg.Event, ev.JoinMode
 	}
@@ -712,7 +725,7 @@ func (m *Mirror) welcomeTo(person, gid string) error {
 			}
 		}
 	})
-	for _, local := range append([]string{"g_" + gid, "chat_" + gid},
+	for _, local := range append([]string{"g_" + gid, chatAlias(gid)},
 		prefixed("e_", events)...) {
 		room, err := m.find(local)
 		if err != nil {

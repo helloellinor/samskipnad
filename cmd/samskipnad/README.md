@@ -418,7 +418,7 @@ not queue behind the football team, and order inside each group is
 kept.
 
 Each group also gets its own chat room in its Space
-(`#samskipnad_chat_<gid>`), which anyone in the Space may join.
+(`#samskipnad_g_<gid>_chat`), which anyone in the Space may join.
 
 ## Matrix both ways
 
