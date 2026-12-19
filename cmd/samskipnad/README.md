@@ -425,9 +425,8 @@ is one-way (above). Cancelling a booking does not leave the room.
 The screens: passkeys have only been tested with a software key in
 `passkey_test.go`, not yet with a real phone. A passkey cannot be
 removed from `/you`, so one on a lost phone stays valid (the phone's
-own lock guards it); a recovery code signs out its cookie only. The
-sign-in limit trusts the first `X-Forwarded-For` address, which a
-client can make up. No QR code for the link. English only, with no translation keys. A visitor to an open
+own lock guards it); a recovery code signs out its cookie only. No QR
+code for the link. English only, with no translation keys. A visitor to an open
 event (Amir and the café) has no screen yet; they only reach it
 through the open calendar. The dock's height is a guess in CSS where
 kjernekraft measures it; with three children it can cover the last

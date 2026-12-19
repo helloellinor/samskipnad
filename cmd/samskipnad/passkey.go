@@ -184,11 +184,7 @@ func (p *Passkeys) clientData(r R, raw []byte, kind string) (string, error) {
 // allow counts a request from the address and says whether it is
 // within thirty a minute.
 func (p *Passkeys) allow(r R) bool {
-	addr := r.Header.Get("X-Forwarded-For")
-	if addr == "" {
-		addr, _, _ = net.SplitHostPort(r.RemoteAddr)
-	}
-	addr = strings.TrimSpace(strings.Split(addr, ",")[0])
+	addr := clientAddr(r)
 	now := time.Now()
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -204,6 +200,29 @@ func (p *Passkeys) allow(r R) bool {
 	}
 	p.hits[addr] = append(recent, now)
 	return true
+}
+
+// clientAddr is the address a request came from. X-Forwarded-For is
+// believed only when the connection itself comes from this machine (a
+// proxy in front, like Tailscale Funnel on heim), and then only its
+// last entry: the one that proxy added. Anything before it the client
+// wrote itself, and a client that may name any address is never
+// counted twice.
+func clientAddr(r R) string {
+	addr, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		addr = r.RemoteAddr
+	}
+	ip := net.ParseIP(addr)
+	fwd := r.Header.Values("X-Forwarded-For")
+	if ip == nil || !ip.IsLoopback() || len(fwd) == 0 {
+		return addr
+	}
+	hops := strings.Split(fwd[len(fwd)-1], ",")
+	if last := strings.TrimSpace(hops[len(hops)-1]); last != "" {
+		return last
+	}
+	return addr
 }
 
 // verifyAssertion checks a signature made with the passkey: over the

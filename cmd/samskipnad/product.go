@@ -78,6 +78,16 @@ var (
 		"Tick yourself, or add a child, so someone takes part.")
 )
 
+// defaultMode is how a group's new events are joined. Groups made
+// before groups had a default (the team in the seed, old logs) ask
+// everyone, as a team does.
+func defaultMode(g Group) string {
+	if modeName(g.DefaultJoinMode) == "" {
+		return JoinInvite
+	}
+	return g.DefaultJoinMode
+}
+
 func modeName(mode string) string {
 	for _, m := range modes {
 		if m.Mode == mode {
@@ -468,7 +478,7 @@ func newEventForm(mine []Group, g Group) eventForm {
 		Time:    "18:00",
 		EndDate: time.Now().Add(3 * day).Format("2006-01-02"),
 		EndTime: "15:00",
-		Join:    g.DefaultJoinMode,
+		Join:    defaultMode(g),
 		Modes:   modes, Lengths: lengths, Repeats: repeats,
 	}
 }
@@ -573,7 +583,7 @@ func (a *App) create(w W, r R) {
 		r.Form.Set("minutes", fmt.Sprint(n))
 	}
 	if modeName(f.Join) == "" {
-		r.Form.Set("join", g.DefaultJoinMode)
+		r.Form.Set("join", defaultMode(g))
 	}
 	if f.Join == JoinFree {
 		r.Form.Set("public", "on") // anyone can come: say so openly
