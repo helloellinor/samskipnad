@@ -1,0 +1,78 @@
+# Zendrite for Samskipnad on heim. install.sh fills in @SECRET@ and
+# writes zendrite.yaml beside the binary. Paths are relative to
+# ~/utplassering/samskipnad/heimtenar, where it runs. Every option not
+# named here keeps Zendrite's default (see `generate-config`).
+version: 2
+global:
+  # Permanent: every user ID and room alias ends in it.
+  server_name: samskipnad.tail3b07b9.ts.net
+  private_key: matrix_key.pem
+  # Funnel serves only 443, so other servers are told to come there
+  # (/.well-known/matrix/server) instead of the default port 8448.
+  well_known_server_name: samskipnad.tail3b07b9.ts.net:443
+  well_known_client_name: https://samskipnad.tail3b07b9.ts.net
+  disable_federation: false
+  presence:
+    enable_inbound: false
+    enable_outbound: false
+  trusted_proxies:
+  - 127.0.0.0/8
+  - ::1/128
+  jetstream:
+    storage_path: ./data
+    topic_prefix: Zendrite
+  server_notices:
+    enabled: true
+    local_part: _server
+    display_name: Samskipnad
+    room_name: Samskipnad
+  report_stats:
+    enabled: false
+app_service_api:
+  config_files:
+  - appservices/samskipnad.yaml
+client_api:
+  # Accounts come from create-account (it uses the secret below) or
+  # from the application service, never from open sign-up.
+  registration_disabled: true
+  registration_shared_secret: "@SECRET@"
+  guests_disabled: true
+  rate_limiting:
+    enabled: true
+    threshold: 5
+    cooloff_ms: 500
+federation_api:
+  database:
+    connection_string: file:data/federationapi.db
+key_server:
+  database:
+    connection_string: file:data/keyserver.db
+media_api:
+  database:
+    connection_string: file:data/mediaapi.db
+  base_path: ./data/media
+  storage:
+    type: local
+    local:
+      base_path: data/media
+  max_file_size_bytes: 10485760
+room_server:
+  database:
+    connection_string: file:data/roomserver.db
+sync_api:
+  database:
+    connection_string: file:data/syncapi.db
+user_api:
+  account_database:
+    connection_string: file:data/userapi.db
+relay_api:
+  database:
+    connection_string: file:data/relayapi.db
+mscs:
+  database:
+    connection_string: file:data/mscs.db
+logging:
+- type: file
+  level: info
+  params:
+    path: data/log

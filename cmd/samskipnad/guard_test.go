@@ -296,6 +296,37 @@ func TestTokenAfterSignIn(t *testing.T) {
 	}
 }
 
+// The homeserver's pushes carry no form token; its hs_token decides,
+// in the handler, as before the guard stood in front.
+func TestGuardLetsHomeserverThrough(t *testing.T) {
+	ses, _ := newSessions("")
+	mux := http.NewServeMux()
+	(&Mirror{hsToken: "secret"}).appRoutes(mux)
+	g := &Guard{ses: ses, next: mux}
+	for auth, want := range map[string]int{
+		"Bearer secret": 200, "Bearer wrong": 403, "": 403} {
+		r := httptest.NewRequest("PUT",
+			"/_matrix/app/v1/transactions/1",
+			strings.NewReader(`{"events":[]}`))
+		if auth != "" {
+			r.Header.Set("Authorization", auth)
+		}
+		w := httptest.NewRecorder()
+		g.ServeHTTP(w, r)
+		if w.Code != want || !strings.Contains(w.Body.String(),
+			map[int]string{200: "{}", 403: "M_FORBIDDEN"}[want]) {
+			t.Errorf("%q: %d %s", auth, w.Code, w.Body)
+		}
+	}
+	// Anything else is still guarded.
+	r := httptest.NewRequest("PUT", "/_matrix/client/v3/x", nil)
+	w := httptest.NewRecorder()
+	g.ServeHTTP(w, r)
+	if w.Code != http.StatusForbidden {
+		t.Errorf("another PUT: %d", w.Code)
+	}
+}
+
 func TestGuardHeaders(t *testing.T) {
 	st := newSite(t)
 	res, _ := st.visitor("").get("/")

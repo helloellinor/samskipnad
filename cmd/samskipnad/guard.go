@@ -28,6 +28,7 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"strings"
 )
 
 // The token's names: the form field, the header and the <meta>.
@@ -35,6 +36,10 @@ const (
 	tokenField  = "csrf"
 	tokenHeader = "X-CSRF-Token"
 )
+
+// matrixAppPrefix is where the homeserver talks to the application
+// service (Matrix's own paths, not ours to name).
+const matrixAppPrefix = "/_matrix/app/"
 
 const tooOld = "This page is too old to send from. " +
 	"Load it again and try once more."
@@ -51,8 +56,13 @@ func (g *Guard) ServeHTTP(w W, r R) {
 	h.Set("Content-Security-Policy", "frame-ancestors 'self'")
 	h.Set("Referrer-Policy", "same-origin")
 	h.Set("X-Content-Type-Options", "nosniff")
-	switch r.Method {
-	case http.MethodGet, http.MethodHead, http.MethodOptions:
+	switch {
+	case r.Method == http.MethodGet, r.Method == http.MethodHead,
+		r.Method == http.MethodOptions,
+		// The homeserver's pushes (appservice.go): no browser and no
+		// cookie, only its hs_token, which the handler checks. A
+		// browser cannot send that header to another site unasked.
+		strings.HasPrefix(r.URL.Path, matrixAppPrefix):
 		g.next.ServeHTTP(w, r)
 		return
 	}

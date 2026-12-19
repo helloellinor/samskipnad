@@ -106,6 +106,9 @@ func main() {
 	app := &App{s: s, ses: ses, pk: pk, sec: sec, files: files,
 		dev: *dev}
 	app.allRoutes(mux)
+	if mirror != nil {
+		mirror.appRoutes(mux)
+	}
 	guard := &Guard{ses: ses, origin: pk.origin, next: mux}
 	log.Fatal(http.ListenAndServe(*addr, guard))
 }
