@@ -82,6 +82,7 @@ type Mirror struct {
 	links               *Links // nil: nobody is linked
 	http                *http.Client
 	now                 func() time.Time
+	backoff             time.Duration // first wait for the homeserver
 
 	mu      sync.Mutex
 	queues  map[string]chan Entry // group id -> its worker
@@ -143,6 +144,7 @@ func newMirror(base, server string, s *Store) *Mirror {
 		bot: "@samskipnad:" + server, store: s,
 		http:    &http.Client{Timeout: 20 * time.Second},
 		now:     time.Now,
+		backoff: time.Second,
 		queues:  map[string]chan Entry{},
 		rooms:   map[string]string{},
 		users:   map[string]bool{},
@@ -197,9 +199,10 @@ func (m *Mirror) Send(e Entry) {
 	q <- e
 }
 
+// work copies one group's entries, in order.
 func (m *Mirror) work(q chan Entry) {
 	for e := range q {
-		err := m.apply(e)
+		err := m.patiently(e)
 		m.busy.Done()
 		if err == nil {
 			continue
@@ -208,6 +211,24 @@ func (m *Mirror) work(q chan Entry) {
 		m.lastErr.Store(fmt.Sprintf("entry %d: %v", e.Seq, err))
 		log.Printf("matrix: entry %d (%s): %v", e.Seq, e.Op, err)
 	}
+}
+
+// patiently applies an entry. While the homeserver does not answer
+// (it starts after us, or restarts), the entry waits and is tried
+// again, longer each time, and the group's later entries wait behind
+// it: the copy goes on from where it got to, whichever started first.
+func (m *Mirror) patiently(e Entry) error {
+	err := m.apply(e)
+	wait := m.backoff
+	for unreachable(err) {
+		log.Printf("matrix: entry %d waits %s: %v", e.Seq, wait, err)
+		time.Sleep(wait)
+		wait = min(2*wait, maxBackoff)
+		if err = m.apply(e); err == nil {
+			log.Printf("matrix: entry %d went through", e.Seq)
+		}
+	}
+	return err
 }
 
 // idle waits until everything queued so far is done.
@@ -428,9 +449,10 @@ func (m *Mirror) group(g Group) error {
 	m.store.Read(func(st State, _ []Entry) {
 		people = relatedPeople(st, g.ID)
 	})
-	m.inviteLinked(space, owner, people...)
-	m.inviteLinked(chat, owner, people...)
-	return nil
+	if err := m.inviteLinked(space, owner, people...); err != nil {
+		return err
+	}
+	return m.inviteLinked(chat, owner, people...)
 }
 
 // groupChat is the group's own room for talk, in its Space. Anyone in
@@ -543,7 +565,7 @@ func (m *Mirror) event(ev Event) error {
 	// Everyone is asked: everyone's own account is invited. At a
 	// booking or a drop-in, only those who say yes (rsvp, below).
 	if ev.JoinMode == JoinInvite {
-		m.inviteLinked(room, owner, people...)
+		return m.inviteLinked(room, owner, people...)
 	}
 	return nil
 }
@@ -590,8 +612,11 @@ func (m *Mirror) rsvp(by string, r RSVP) error {
 		return err
 	}
 	if r.Status == "accepted" {
-		m.inviteLinked(room, owner,
+		err := m.inviteLinked(room, owner,
 			append([]string{r.For, by}, gs...)...)
+		if err != nil {
+			return err
+		}
 	}
 	typ, key := matrixNS+".rsvp", m.uid(r.For)
 	c := map[string]any{}
@@ -745,7 +770,9 @@ func (m *Mirror) welcomeTo(person, gid string, again bool) error {
 		if err != nil {
 			return err
 		}
-		m.invite(room, owner, again, person)
+		if err := m.invite(room, owner, again, person); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -770,10 +797,12 @@ func saidYes(st State, ev Event, people []string) bool {
 	return false
 }
 
-// inviteLinked asks people's own Matrix accounts into a room. It
-// never stops the copy: a failure is only written down.
-func (m *Mirror) inviteLinked(room, inviter string, people ...string) {
-	m.invite(room, inviter, false, people...)
+// inviteLinked asks people's own Matrix accounts into a room. A
+// refusal never stops the copy: it is only written down. A homeserver
+// that does not answer does: the entry waits and is tried again.
+func (m *Mirror) inviteLinked(room, inviter string,
+	people ...string) error {
+	return m.invite(room, inviter, false, people...)
 }
 
 // invite asks the room first what it knows of each account. In, or
@@ -781,9 +810,9 @@ func (m *Mirror) inviteLinked(room, inviter string, people ...string) {
 // they stay out, so a restart that replays the log does not ask them
 // again. Only linking anew (again) asks them back in.
 func (m *Mirror) invite(room, inviter string, again bool,
-	people ...string) {
+	people ...string) error {
 	if m.links == nil {
-		return
+		return nil
 	}
 	for _, p := range people {
 		user := m.links.Of(p).MXID
@@ -798,6 +827,9 @@ func (m *Mirror) invite(room, inviter string, again bool,
 			continue
 		}
 		was, err := m.membership(room, inviter, user)
+		if unreachable(err) {
+			return err
+		}
 		if err != nil {
 			log.Printf("matrix: %s in %s: %v", user, room, err)
 			continue
@@ -811,6 +843,9 @@ func (m *Mirror) invite(room, inviter string, again bool,
 		}
 		err = m.call("POST", inviter, "/rooms/"+esc1(room)+"/invite",
 			map[string]any{"user_id": user}, nil)
+		if unreachable(err) {
+			return err
+		}
 		if err != nil && !alreadyIn(err) {
 			log.Printf("matrix: inviting %s: %v", user, err)
 			continue
@@ -819,6 +854,7 @@ func (m *Mirror) invite(room, inviter string, again bool,
 		m.invited[k] = true
 		m.mu.Unlock()
 	}
+	return nil
 }
 
 // membership is what a room says of a user: join, invite, leave,
@@ -1019,14 +1055,17 @@ func (m *Mirror) user(id string) error {
 // room finds a room by alias, or has owner create it.
 func (m *Mirror) room(owner, local string, spec map[string]any) (
 	string, error) {
-	if id, err := m.find(local); err == nil {
-		return id, nil
+	// Made only when the homeserver says there is none: a lookup that
+	// went unanswered is no reason to make a second one.
+	id, err := m.find(local)
+	if !refused(err) {
+		return id, err
 	}
 	spec["room_alias_name"] = prefix + local
 	var out struct {
 		RoomID string `json:"room_id"`
 	}
-	err := m.call("POST", owner, "/createRoom", spec, &out)
+	err = m.call("POST", owner, "/createRoom", spec, &out)
 	if err != nil {
 		return "", err
 	}
@@ -1144,6 +1183,23 @@ func (e *mxError) Error() string {
 	return fmt.Sprintf("%s %s: %d %s", e.Method, e.Path, e.Code,
 		bytes.TrimSpace(e.Body))
 }
+
+// unreachable: the homeserver did not answer (not started, or gone
+// for a moment), or the proxy in front of it says it is away. Waiting
+// helps. An answer, even a 500, is not this.
+func unreachable(err error) bool {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		return true
+	}
+	var e *mxError
+	return errors.As(err, &e) && (e.Code == http.StatusBadGateway ||
+		e.Code == http.StatusServiceUnavailable ||
+		e.Code == http.StatusGatewayTimeout)
+}
+
+// maxBackoff is the longest a waiting entry sleeps between tries.
+const maxBackoff = time.Minute
 
 // refused: the homeserver answered, and the answer was no. Anything
 // else (it did not answer, or failed itself) may go better later.

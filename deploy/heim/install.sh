@@ -3,7 +3,8 @@
 # Run on heim from ~/utplassering/samskipnad/heimtenar, after the
 # binaries and this folder (as oppsett/) are copied there; see
 # README.md. Safe to run again: it never replaces a key, a secret or
-# a config that is already there, so it cannot break a live server.
+# zendrite.yaml. Only the app service registration is written again
+# from its template, with the tokens it already has.
 set -euo pipefail
 umask 077
 
@@ -27,12 +28,25 @@ if [[ ! -f zendrite.yaml ]]; then
 	echo "made zendrite.yaml"
 fi
 
+# The registration is the template plus this server's two tokens. The
+# tokens are made once and kept; the rest (the namespace above all)
+# comes from the template on every run, so it cannot drift from the
+# repo. A changed file is kept as .foer-<time> beside it.
 reg=appservices/samskipnad.yaml
-if [[ ! -f $reg ]]; then
-	t="$(<"$here/samskipnad-appservice.yaml.tmpl")"
-	t="${t//@AS_TOKEN@/$(secret as)}"
-	printf '%s\n' "${t//@HS_TOKEN@/$(secret hs)}" > "$reg"
-	echo "made $reg"
+token() { [[ ! -f $reg ]] || sed -n "s/^$1: *//p" "$reg"; }
+as="$(token as_token)"
+hs="$(token hs_token)"
+t="$(<"$here/samskipnad-appservice.yaml.tmpl")"
+t="${t//@AS_TOKEN@/${as:-$(secret as)}}"
+printf '%s\n' "${t//@HS_TOKEN@/${hs:-$(secret hs)}}" > "$reg.ny"
+if [[ -f $reg ]] && cmp -s "$reg" "$reg.ny"; then
+	rm "$reg.ny"
+else
+	if [[ -f $reg ]]; then
+		cp -a "$reg" "$reg.foer-$(date +%Y%m%d-%H%M%S)"
+	fi
+	mv "$reg.ny" "$reg"
+	echo "wrote $reg: restart Zendrite, then the app"
 fi
 
 echo "ready; ~/vakt.sh starts it within five minutes"

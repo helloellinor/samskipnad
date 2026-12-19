@@ -488,6 +488,13 @@ number and a question the sitting it asks about; at start the
 mirror reads a room's history once before writing in it, so a
 replay says nothing twice.
 
+**Homeserver away.** When the homeserver does not answer (it starts
+after the app, or restarts), each group's copy waits on the entry it
+got to and tries it again, after one second, then longer, up to a
+minute apart; the group's later entries wait behind it. So the two
+can start in any order. A refusal is no reason to wait: that entry
+is written down as failed and the copy goes on.
+
 ## Not done
 
 Nothing goes to the fediverse: no HTTP signatures, no inbox.
