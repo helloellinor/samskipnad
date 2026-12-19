@@ -80,12 +80,14 @@ type mxEvent struct {
 	EventID  string          `json:"event_id"`
 	StateKey *string         `json:"state_key"`
 	Content  json.RawMessage `json:"content"`
+	Redacts  string          `json:"redacts"` // rooms before v11
 }
 
 // mxContent is the part of a message or reaction we read.
 type mxContent struct {
 	MsgType   string `json:"msgtype"`
 	Body      string `json:"body"`
+	Redacts   string `json:"redacts"` // rooms from v11
 	RelatesTo struct {
 		RelType   string `json:"rel_type"`
 		EventID   string `json:"event_id"`
@@ -154,7 +156,9 @@ func (m *Mirror) take(ev mxEvent) error {
 		// Joins, names, topics: Matrix's own business.
 		return nil
 	}
-	if ev.Type != "m.room.message" && ev.Type != "m.reaction" {
+	switch ev.Type {
+	case "m.room.message", "m.reaction", "m.room.redaction":
+	default:
 		return nil
 	}
 	person, ok := "", false
@@ -172,6 +176,16 @@ func (m *Mirror) take(ev mxEvent) error {
 	var c mxContent
 	json.Unmarshal(ev.Content, &c)
 	rel := c.RelatesTo
+	if ev.Type == "m.room.redaction" {
+		gone := c.Redacts
+		if gone == "" {
+			gone = ev.Redacts
+		}
+		if gone != "" && uid != "" {
+			m.takeBack(ev, person, gone)
+		}
+		return nil
+	}
 	if ev.Type == "m.reaction" {
 		status, ok := reactionWords[plainEmoji(rel.Key)]
 		if rel.RelType != "m.annotation" || !ok || uid == "" {
@@ -255,6 +269,39 @@ func (m *Mirror) takeAnswer(ev mxEvent, by, occ, status string,
 				"m.relates_to": map[string]any{
 					"m.in_reply_to": map[string]any{
 						"event_id": ev.EventID}}})
+	}
+}
+
+// takeBack: a reaction removed, or a reply deleted, takes back the
+// answers it gave, where each is still the newest and was given by
+// the same person. A moderator tidying a room changes nobody's
+// answer. Taken back is "no answer" where everyone is asked, and
+// "not coming" at a booking or a drop-in, which have no "no answer".
+func (m *Mirror) takeBack(ev mxEvent, by, gone string) {
+	var undo []RSVP
+	m.store.Read(func(st State, _ []Entry) {
+		for k, people := range st.Replies {
+			uid, rid, _ := strings.Cut(k, "/")
+			status := "declined"
+			if st.Events[uid].JoinMode == JoinInvite {
+				status = "needs-action"
+			}
+			for p, r := range people {
+				if r.Matrix != gone || r.By != by ||
+					r.Status == status {
+					continue
+				}
+				undo = append(undo, RSVP{Event: uid,
+					RecurrenceID: rid, For: p,
+					Status: status, Matrix: ev.EventID})
+			}
+		}
+	})
+	slices.SortFunc(undo, func(a, b RSVP) int {
+		return strings.Compare(a.For, b.For)
+	})
+	for _, r := range undo {
+		m.took(ev, m.store.Append(by, OpRSVP, r))
 	}
 }
 

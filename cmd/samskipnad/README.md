@@ -464,6 +464,14 @@ Reply yes, no or maybe to this, or react 👍, 👎 or 🤔."
   (`maybe` for a booking, a full class is a waiting place, not a
   refusal) it says why, as a reply.
 - A reply of five words or more is talk, and goes in the chat.
+- Taking back a reaction (or deleting the reply) takes back the
+  answer it gave, unless a later answer has replaced it: back to
+  "not answered" for an invitation, otherwise to "not coming".
+
+**Leaving and unlinking.** Someone who leaves a room stays out: the
+mirror asks the room before inviting, and invites again only when
+they link their account anew. Unlinking on `/you` kicks the
+account from the group's Space, its chat and its events' rooms.
 
 Replies and reactions work in every client, which custom state
 events do not; the RSVP state event (`…rsvp`, keyed by the member's
@@ -485,12 +493,10 @@ replay says nothing twice.
 Nothing goes to the fediverse: no HTTP signatures, no inbox.
 Cancelling a booking does not leave the room.
 
-Matrix both ways: pictures, files, edits and deletions in Matrix are
-not taken into the log, and taking back a reaction does not take
-back the answer (give another). Unlinking does not take the account
-out of the rooms. Someone who left a room is invited again when the
-app restarts. An RSVP state event written in a client by hand
-(devtools) is not read; only replies and reactions are.
+Matrix both ways: pictures, files, edits and deletions of messages
+in Matrix are not taken into the log. An RSVP state event written in
+a client by hand (devtools) is not read; only replies and reactions
+are.
 
 The screens: passkeys have only been tested with a software key in
 `passkey_test.go`, not yet with a real phone. A passkey cannot be

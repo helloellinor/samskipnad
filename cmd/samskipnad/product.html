@@ -680,7 +680,7 @@ and{{end}}
 {{with .Matrix}}<div class="content-section">
 <h2 class="section-title">Matrix</h2>
 {{template "err" $}}
-{{if .Linked}}<p>Linked to <b>{{.Linked}}</b>. Your groups' rooms invite it, and what you write there shows here. To answer an event, reply yes or no to the question {{.Bot}} asks in its room.</p>
+{{if .Linked}}<p>Linked to <b>{{.Linked}}</b>. Your groups' rooms invite it, and what you write there shows here. To answer an event, reply yes or no to the question {{.Bot}} asks in its room. Unlinking takes it out of those rooms.</p>
 <form class="setningsskjema" method="post" action="/you/matrix">{{template "csrf" $.CSRF}}<input type="hidden" name="do" value="unlink"><button class="btn">Unlink</button></form>
 {{else if .Waiting}}<form class="setningsskjema" method="post" action="/you/matrix">{{template "csrf" $.CSRF}}<input type="hidden" name="do" value="confirm">
 <p class="setning">A code went to <b>{{.Waiting}}</b> from {{.Bot}}. It is
