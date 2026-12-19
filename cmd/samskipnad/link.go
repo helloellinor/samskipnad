@@ -232,20 +232,21 @@ func (l *Links) confirm(person, code string, now time.Time) (
 	return w.MXID, nil
 }
 
-func (l *Links) unlink(person string) error {
+// unlink forgets a person's account, and says which it was.
+func (l *Links) unlink(person string) (string, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	delete(l.wait, person)
 	old, ok := l.people[person]
 	if !ok {
-		return nil
+		return "", nil
 	}
 	delete(l.people, person)
 	if err := l.save(); err != nil {
 		l.people[person] = old
-		return err
+		return "", err
 	}
-	return nil
+	return old.MXID, nil
 }
 
 // ---------- the form on /you ----------
@@ -283,7 +284,11 @@ func (a *App) linkMatrix(w W, r R) {
 			a.mx.welcome(me.ID)
 		}
 	case "unlink":
-		err = a.links.unlink(me.ID)
+		var gone string
+		gone, err = a.links.unlink(me.ID)
+		if gone != "" {
+			a.mx.farewell(me.ID, gone)
+		}
 	}
 	fail(w, r, "/you", err)
 }

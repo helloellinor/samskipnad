@@ -247,10 +247,15 @@ type Settle struct {
 
 // Reply is an answer as the state holds it. By is who answered (the
 // person or a guardian); Seq is log order, which decides the line.
+//
+// Matrix is the Matrix event the answer came from, if any: taking
+// that event back (removing the reaction) takes back the answer, as
+// long as it is still the newest one.
 type Reply struct {
 	Status string
 	By     string
 	Seq    int
+	Matrix string
 }
 
 // State is what the log folds into.
@@ -685,12 +690,14 @@ func (st *State) apply(e Entry) {
 			st.Replies[k] = map[string]Reply{}
 		}
 		prev, had := st.Replies[k][r.For]
-		seq := e.Seq
-		// Saying "accepted" twice keeps your place in line.
+		seq, from := e.Seq, r.Matrix
+		// Saying "accepted" twice keeps your place in line, and
+		// the answer stays the first one's: taking back the
+		// second takes back nothing.
 		if had && prev.Status == r.Status {
-			seq = prev.Seq
+			seq, from = prev.Seq, prev.Matrix
 		}
-		st.Replies[k][r.For] = Reply{r.Status, e.By, seq}
+		st.Replies[k][r.For] = Reply{r.Status, e.By, seq, from}
 		if r.Matrix != "" {
 			st.FromMatrix[r.Matrix+"/"+r.For] = true
 		}

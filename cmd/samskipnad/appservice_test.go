@@ -60,6 +60,7 @@ type fakeHS struct {
 	state   map[string]json.RawMessage // room type key -> content
 	joined  map[string]bool            // room user
 	calls   []string
+	invites []string // room user, for every invite asked for
 }
 
 type fakeEvent struct {
@@ -129,7 +130,7 @@ func (f *fakeHS) ServeHTTP(w W, r R) {
 			f.aliases["#"+spec.Alias+":test"] = id
 		}
 		f.rooms[id] = nil
-		f.joined[id+" "+user] = true
+		f.member(id, user, "join")
 		ok(map[string]string{"room_id": id})
 	case parts[0] == "rooms" && len(parts) >= 3:
 		room := parts[1]
@@ -174,10 +175,22 @@ func (f *fakeHS) ServeHTTP(w W, r R) {
 				User string `json:"user_id"`
 			}
 			json.Unmarshal(body, &who)
+			f.invites = append(f.invites, room+" "+who.User)
 			if f.joined[room+" "+who.User] {
 				no(inAlready)
 				return
 			}
+			f.member(room, who.User, "invite")
+			ok(map[string]any{})
+		case "kick":
+			var who struct {
+				User string `json:"user_id"`
+			}
+			json.Unmarshal(body, &who)
+			f.member(room, who.User, "leave")
+			ok(map[string]any{})
+		case "leave":
+			f.member(room, user, "leave")
 			ok(map[string]any{})
 		case "join":
 			var rule struct {
@@ -194,7 +207,7 @@ func (f *fakeHS) ServeHTTP(w W, r R) {
 				no(notInSpace)
 				return
 			}
-			f.joined[room+" "+user] = true
+			f.member(room, user, "join")
 			ok(map[string]any{})
 		default:
 			ok(map[string]any{})
@@ -202,6 +215,21 @@ func (f *fakeHS) ServeHTTP(w W, r R) {
 	default: // register, profile
 		ok(map[string]any{})
 	}
+}
+
+// member sets someone's membership of a room, as state and in the
+// joined set. The caller holds f.mu.
+func (f *fakeHS) member(room, user, m string) {
+	f.joined[room+" "+user] = m == "join"
+	f.state[room+" m.room.member "+user] = json.RawMessage(
+		`{"membership":"` + m + `"}`)
+}
+
+// leave is someone leaving a room in their own client.
+func (f *fakeHS) leave(room, user string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.member(room, user, "leave")
 }
 
 // sent lists the timeline events of one type in a room.
@@ -726,6 +754,95 @@ func TestLinkOnYourPage(t *testing.T) {
 	if to := post(url.Values{"do": {"unlink"}}); to != "/you" ||
 		x.links.Of("ola").MXID != "" {
 		t.Errorf("unlink: %s", to)
+	}
+	// Unlinked: out of every room it was invited to.
+	x.m.idle()
+	for _, alias := range []string{"g_g12", "g_g12_chat", "e_match",
+		"g_maallag", "e_agm"} {
+		room := x.hs.room(alias)
+		if x.hs.called("rooms/"+regexp.QuoteMeta(room)+"/kick ") == 0 {
+			t.Errorf("not kicked from %s", alias)
+		}
+		k := room + " m.room.member @ola:elsewhere.org"
+		x.hs.mu.Lock()
+		st := string(x.hs.state[k])
+		x.hs.mu.Unlock()
+		if !strings.Contains(st, `"leave"`) {
+			t.Errorf("%s: %s", alias, st)
+		}
+	}
+	if n := x.m.Failed.Load(); n != 0 {
+		t.Errorf("%d failed: %s", n, x.m.LastError())
+	}
+}
+
+// Someone who left a room stays out: a restart replays the log, and
+// no member's own account is invited anywhere again.
+func TestLeftStaysOut(t *testing.T) {
+	x := newTwoWay(t)
+	room := x.hs.room("e_match")
+	x.hs.leave(room, "@ola:elsewhere.org")
+	x.hs.mu.Lock()
+	before := len(x.hs.invites)
+	x.hs.mu.Unlock()
+	m2 := x.mirror(x.m.base)
+	x.s.Listen(m2.Send)
+	m2.idle()
+	x.hs.mu.Lock()
+	for _, inv := range x.hs.invites[before:] {
+		if strings.HasSuffix(inv, ":elsewhere.org") {
+			t.Errorf("invited again: %s", inv)
+		}
+	}
+	x.hs.mu.Unlock()
+	if n := m2.Failed.Load(); n != 0 {
+		t.Errorf("%d failed: %s", n, m2.LastError())
+	}
+}
+
+// Taking back a reaction takes back its answer; a later answer stays.
+func TestTakeBack(t *testing.T) {
+	x := newTwoWay(t)
+	const ola = "@ola:elsewhere.org"
+	room := x.hs.room("e_match")
+	q, occ := x.question(room)
+	no := x.event(room, ola, "m.reaction", react(q, "👎"))
+	x.push("t1", no)
+	// Emil's answer is replaced; Aksel's is still the 👎.
+	x.push("t2", x.event(room, ola, "m.room.message",
+		replyTo(q, "yes Emil")))
+	undo := x.event(room, ola, "m.room.redaction",
+		map[string]any{"redacts": no.EventID})
+	x.push("t3", undo)
+	if r := x.reply(occ, "emil"); r.Status != "accepted" {
+		t.Errorf("emil: %+v", r)
+	}
+	if r := x.reply(occ, "aksel"); r.Status != "needs-action" {
+		t.Errorf("aksel: %+v", r)
+	}
+	// Again, or once more under another id: nothing more.
+	n := x.logLength()
+	x.push("t3", undo)
+	again := x.event(room, ola, "m.room.redaction", nil)
+	again.Redacts = no.EventID // older rooms keep it outside
+	x.push("t4", again)
+	if x.logLength() != n {
+		t.Errorf("%d entries from a second take-back", x.logLength()-n)
+	}
+	// A free event has no "not answered": back to not coming.
+	croom := x.hs.room("e_cafe")
+	cq, cocc := x.question(croom)
+	// Ola had said yes on the web; 👎 then 👍 makes the yes Matrix's.
+	x.push("t5", x.event(croom, ola, "m.reaction", react(cq, "👎")))
+	yes := x.event(croom, ola, "m.reaction", react(cq, "👍"))
+	x.push("t6", yes)
+	if r := x.reply(cocc, "ola"); r.Matrix != yes.EventID {
+		t.Fatalf("café: %+v", r)
+	}
+	x.push("t7", x.event(croom, ola, "m.room.redaction",
+		map[string]any{"redacts": yes.EventID}))
+	if r := x.reply(cocc, "ola"); r.Status != "declined" {
+		t.Errorf("café taken back: %+v", r)
 	}
 }
 

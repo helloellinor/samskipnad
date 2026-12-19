@@ -51,6 +51,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -64,8 +65,9 @@ const prefix = "samskipnad_"
 // Not log entries: work the mirror gives itself, on the group's own
 // queue so it keeps its place in line.
 const (
-	opAsk     = "mirror.ask"     // post the questions due for an event
-	opWelcome = "mirror.welcome" // invite a linked account
+	opAsk      = "mirror.ask"      // post the questions due for an event
+	opWelcome  = "mirror.welcome"  // invite a linked account
+	opFarewell = "mirror.farewell" // take an unlinked one out
 )
 
 // askAhead is how far ahead a weekly event's question is posted. A
@@ -239,6 +241,14 @@ func (m *Mirror) askAll() {
 // welcome invites a person's newly linked account into the rooms of
 // every group they belong to.
 func (m *Mirror) welcome(person string) {
+	for _, gid := range m.groupsOf(person) {
+		m.self(opWelcome, map[string]string{
+			"person": person, "group": gid})
+	}
+}
+
+// groupsOf lists the groups a person belongs to, or answers in.
+func (m *Mirror) groupsOf(person string) []string {
 	var gids []string
 	m.store.Read(func(st State, _ []Entry) {
 		for gid := range st.Groups {
@@ -247,10 +257,8 @@ func (m *Mirror) welcome(person string) {
 			}
 		}
 	})
-	for _, gid := range gids {
-		m.self(opWelcome, map[string]string{
-			"person": person, "group": gid})
-	}
+	sort.Strings(gids)
+	return gids
 }
 
 // LastError is the newest failure, for the page.
@@ -271,7 +279,8 @@ func (m *Mirror) groupOf(e Entry) string {
 		switch e.Op {
 		case OpGroup:
 			g = v.ID
-		case OpEvent, OpRequest, OpJoin, OpMessage, opWelcome:
+		case OpEvent, OpRequest, OpJoin, OpMessage, opWelcome,
+			opFarewell:
 			g = v.Group
 		case OpRSVP, opAsk:
 			g = st.Events[v.Event].Group
@@ -317,7 +326,7 @@ func (m *Mirror) apply(e Entry) error {
 			gs = st.People[j.Person].Guardians
 		})
 		for _, p := range append([]string{j.Person}, gs...) {
-			if err := m.welcomeTo(p, j.Group); err != nil {
+			if err := m.welcomeTo(p, j.Group, false); err != nil {
 				return err
 			}
 		}
@@ -348,7 +357,11 @@ func (m *Mirror) apply(e Entry) error {
 	case opWelcome:
 		var v struct{ Person, Group string }
 		json.Unmarshal(e.Data, &v)
-		return m.welcomeTo(v.Person, v.Group)
+		return m.welcomeTo(v.Person, v.Group, true)
+	case opFarewell:
+		var v struct{ User, Group string }
+		json.Unmarshal(e.Data, &v)
+		return m.farewellFrom(v.User, v.Group)
 	case OpRequest:
 		var p PaymentRequest
 		json.Unmarshal(e.Data, &p)
@@ -705,8 +718,9 @@ func question(o Occurrence) string {
 
 // welcomeTo invites a person's own account to a group's rooms: the
 // Space, its chat, every event where everyone is asked, and the
-// others where they or a child said yes.
-func (m *Mirror) welcomeTo(person, gid string) error {
+// others where they or a child said yes. again: they just linked, so
+// rooms they left before are offered again.
+func (m *Mirror) welcomeTo(person, gid string, again bool) error {
 	if m.links == nil || m.links.Of(person).MXID == "" {
 		return nil
 	}
@@ -731,7 +745,7 @@ func (m *Mirror) welcomeTo(person, gid string) error {
 		if err != nil {
 			return err
 		}
-		m.inviteLinked(room, owner, person)
+		m.invite(room, owner, again, person)
 	}
 	return nil
 }
@@ -757,9 +771,17 @@ func saidYes(st State, ev Event, people []string) bool {
 }
 
 // inviteLinked asks people's own Matrix accounts into a room. It
-// never stops the copy: someone who left or refused stays out, and a
-// failure is only written down.
+// never stops the copy: a failure is only written down.
 func (m *Mirror) inviteLinked(room, inviter string, people ...string) {
+	m.invite(room, inviter, false, people...)
+}
+
+// invite asks the room first what it knows of each account. In, or
+// invited, or banned: nothing to do. Left, or said no to the invite:
+// they stay out, so a restart that replays the log does not ask them
+// again. Only linking anew (again) asks them back in.
+func (m *Mirror) invite(room, inviter string, again bool,
+	people ...string) {
 	if m.links == nil {
 		return
 	}
@@ -772,10 +794,22 @@ func (m *Mirror) inviteLinked(room, inviter string, people ...string) {
 		m.mu.Lock()
 		done := m.invited[k]
 		m.mu.Unlock()
-		if done {
+		if done && !again {
 			continue
 		}
-		err := m.call("POST", inviter, "/rooms/"+esc1(room)+"/invite",
+		was, err := m.membership(room, inviter, user)
+		if err != nil {
+			log.Printf("matrix: %s in %s: %v", user, room, err)
+			continue
+		}
+		if was == "join" || was == "invite" || was == "ban" ||
+			was == "leave" && !again {
+			m.mu.Lock()
+			m.invited[k] = true
+			m.mu.Unlock()
+			continue
+		}
+		err = m.call("POST", inviter, "/rooms/"+esc1(room)+"/invite",
 			map[string]any{"user_id": user}, nil)
 		if err != nil && !alreadyIn(err) {
 			log.Printf("matrix: inviting %s: %v", user, err)
@@ -785,6 +819,65 @@ func (m *Mirror) inviteLinked(room, inviter string, people ...string) {
 		m.invited[k] = true
 		m.mu.Unlock()
 	}
+}
+
+// membership is what a room says of a user: join, invite, leave,
+// ban, or "" when they were never there.
+func (m *Mirror) membership(room, as, user string) (string, error) {
+	var c struct {
+		Membership string `json:"membership"`
+	}
+	err := m.get(as, statePath(room, "m.room.member", user), &c)
+	if refused(err) {
+		return "", nil
+	}
+	return c.Membership, err
+}
+
+// farewell takes an unlinked account out of the rooms of every group
+// the person belongs to.
+func (m *Mirror) farewell(person, user string) {
+	for _, gid := range m.groupsOf(person) {
+		m.self(opFarewell, map[string]string{
+			"person": person, "group": gid, "user": user})
+	}
+}
+
+// farewellFrom takes an account out of a group's rooms: the Space,
+// its chat and every event. Kicking someone who is not there is
+// refused, and that is fine.
+func (m *Mirror) farewellFrom(user, gid string) error {
+	var owner string
+	var locals []string
+	m.store.Read(func(st State, _ []Entry) {
+		owner = st.Groups[gid].Organizers[0]
+		locals = []string{"g_" + gid, chatAlias(gid)}
+		for _, ev := range st.Events {
+			if ev.Group == gid {
+				locals = append(locals, "e_"+ev.UID)
+			}
+		}
+	})
+	sort.Strings(locals)
+	for _, local := range locals {
+		room, err := m.find(local)
+		if refused(err) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		err = m.call("POST", owner, "/rooms/"+esc1(room)+"/kick",
+			map[string]any{"user_id": user,
+				"reason": "Unlinked from Samskipnad"}, nil)
+		if err != nil && !refused(err) {
+			return err
+		}
+		m.mu.Lock()
+		delete(m.invited, room+" "+user)
+		m.mu.Unlock()
+	}
+	return nil
 }
 
 // sendCode sends a linking code to a Matrix account, in a room of the
