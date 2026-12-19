@@ -1,5 +1,10 @@
 # Samskipnad
 
+## Status
+
+2026-12-19: Not shared with anyone yet. Only the author tests it.
+It runs at https://samskipnad.tail3b07b9.ts.net.
+
 A way for a club, a team or a studio to leave Spond without asking
 everyone to install a new app, and without anyone but the group
 owning the group's data.

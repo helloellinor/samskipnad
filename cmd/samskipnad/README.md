@@ -34,24 +34,14 @@ reach. `-origin` is the address people use, e.g.
 
 ### On Heim
 
-Live at https://matrix.tail3b07b9.ts.net:10000/ since 2026-12-19:
-Tailscale Funnel on its last free public port (10000) in front of
-`127.0.0.1:18110` on heim. On heim everything is in
-`~/utplassering/samskipnad/`: the binary `samskipnad`, the log
-`grupper.jsonl` with its `.key` and `.passkeys.json`, the log file
-`samskipnad.logg`, and `stil/static`, a copy of kjernekraft's
-`static`, so the studio's own deploy can change without changing
-this. tmux session `samskipnad`. `~/vakt.sh` restarts it and the
-Funnel, and Tilstand on heim has a light for each.
+Live at https://samskipnad.tail3b07b9.ts.net, with its own Matrix
+homeserver on the same name. How it runs, ships and upgrades is in
+`deploy/heim/README.md`. The first copy at
+https://matrix.tail3b07b9.ts.net:10000 was stopped on 2026-12-19.
 
-To ship a new version:
-
-    GOOS=linux GOARCH=amd64 CGO_ENABLED=0 \
-      go build -o /tmp/samskipnad-linux ./cmd/samskipnad
-    rsync -az /tmp/samskipnad-linux heim:utplassering/samskipnad/samskipnad
-    ssh heim 'tmux kill-session -t samskipnad; ~/vakt.sh | tail -1'
-
-and for a new look, `rsync -az --delete ~/kjernekraft/static/{css,js,fonts,img}
+The stylesheet on heim is `~/utplassering/samskipnad/stil/static`,
+a copy of kjernekraft's `static`, so the studio's own deploy can
+change without changing this. For a new look, `rsync -az --delete ~/kjernekraft/static/{css,js,fonts,img}
 heim:utplassering/samskipnad/stil/static/`.
 
 ### Passkeys
