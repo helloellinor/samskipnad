@@ -162,6 +162,13 @@ password is in `heimtenar/proevekonto.pass` on heim.
 To use it: open https://app.element.io, choose "Edit" next to the
 homeserver, type `samskipnad.tail3b07b9.ts.net`, and sign in.
 
+On a machine in the tailnet (the Mac, heim), the name resolves to a
+100.x tailnet address, and Chrome refuses to let app.element.io reach
+it ("local address space"); Element then says the server is not
+valid. Allow "local network access" for app.element.io when Chrome
+asks, or use the Element app. Everyone outside the tailnet gets the
+public Funnel address and never meets this.
+
 ## Check it
 
 - https://federationtester.matrix.org/#samskipnad.tail3b07b9.ts.net
