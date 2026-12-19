@@ -87,7 +87,7 @@ func TestPersonalFeed(t *testing.T) {
 	}
 
 	// A new link, and the old one stops working.
-	res, _ = ola.post("/you/feed", url.Values{"csrf": {ola.token()}})
+	res, _ = ola.post("/you/ical", url.Values{"csrf": {ola.token()}})
 	if res.StatusCode != http.StatusSeeOther {
 		t.Fatalf("new link: %d", res.StatusCode)
 	}
@@ -130,11 +130,11 @@ func TestGroupFeed(t *testing.T) {
 	}
 
 	// Only an organizer makes a new link.
-	res, _ := ola.post("/g/g12/feed", url.Values{"csrf": {ola.token()}})
+	res, _ := ola.post("/g/g12/ical", url.Values{"csrf": {ola.token()}})
 	if res.StatusCode != 404 || kari.feedOn("/g/g12") != link {
 		t.Fatalf("a member renewed the link: %d", res.StatusCode)
 	}
-	res, _ = kari.post("/g/g12/feed",
+	res, _ = kari.post("/g/g12/ical",
 		url.Values{"csrf": {kari.token()}})
 	if res.StatusCode != http.StatusSeeOther {
 		t.Fatalf("new link: %d", res.StatusCode)

@@ -7,8 +7,8 @@ package main
 // are kept beside the log (secrets.go), never in it.
 //
 //	GET  /ical/{secret}.ics  the calendar a secret opens
-//	POST /you/feed           a new link for your own calendar
-//	POST /g/{gid}/feed       a new link for a group's (organizers)
+//	POST /you/ical           a new link for your own calendar
+//	POST /g/{gid}/ical       a new link for a group's (organizers)
 //
 // The word in the link is the format's, iCalendar (RFC 5545), chosen
 // with the user on 2026-12-19. A page offers each link twice: as
@@ -28,8 +28,8 @@ import (
 
 func (a *App) feedRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /ical/{file}", a.feed)
-	mux.HandleFunc("POST /you/feed", a.newPersonFeed)
-	mux.HandleFunc("POST /g/{gid}/feed", a.newGroupFeed)
+	mux.HandleFunc("POST /you/ical", a.newPersonFeed)
+	mux.HandleFunc("POST /g/{gid}/ical", a.newGroupFeed)
 }
 
 // calLink is a calendar link the two ways a page offers it.

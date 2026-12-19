@@ -367,7 +367,7 @@ room for <input type="number" name="max" class="felt felt-tal" min="1" placehold
 <p class="merknad opplysing">All the group's events, in your phone's calendar. Anyone with the link can read them.</p>
 </div>
 {{template "kalenderlenkje" .}}
-{{if $.Organizer}}<form method="post" action="/g/{{$.G.ID}}/feed">{{template "csrf" $.CSRF}}<button class="btn">New link</button></form>
+{{if $.Organizer}}<form method="post" action="/g/{{$.G.ID}}/ical">{{template "csrf" $.CSRF}}<button class="btn">New link</button></form>
 <p class="merknad">A new link stops the old one working, for everyone.</p>{{end}}
 </div>{{end}}
 <div class="content-section">
@@ -632,7 +632,7 @@ and{{end}}
 <div class="content-section">
 <h2 class="section-title">Recovery codes</h2>
 <p>{{if .Codes}}You have <b class="tal">{{.Codes}}</b> unused {{if eq .Codes 1}}code{{else}}codes{{end}}.{{else}}You have none.{{end}} If you lose every device with your passkey, a code gets you back in, once.</p>
-<form method="post" action="/you/codes">{{template "csrf" .CSRF}}<button class="btn">{{if .Codes}}Make new codes{{else}}Make codes{{end}}</button></form>
+<form method="post" action="/you/recovery-codes">{{template "csrf" .CSRF}}<button class="btn">{{if .Codes}}Make new codes{{else}}Make codes{{end}}</button></form>
 {{template "gjenoppretting"}}
 </div>
 {{with .Feed}}<div class="content-section" id="calendar">
@@ -641,7 +641,7 @@ and{{end}}
 <p class="merknad opplysing">Everything you and your children are on, in your phone's calendar. Anyone with the link can read your calendar.</p>
 </div>
 {{template "kalenderlenkje" .}}
-<form method="post" action="/you/feed">{{template "csrf" $.CSRF}}<button class="btn">New link</button></form>
+<form method="post" action="/you/ical">{{template "csrf" $.CSRF}}<button class="btn">New link</button></form>
 <p class="merknad">A new link stops the old one working.</p>
 </div>{{end}}
 {{with .Kids}}<div class="content-section">
