@@ -2,8 +2,9 @@
 # install.sh fills in the two tokens and writes
 # appservices/samskipnad.yaml. Both programs read that one file.
 #
-# The `demo_` namespace is a placeholder, like the `com.example`
-# event types; choosing real names is a separate step.
+# The namespace is bridge-style: @samskipnad_<person> for the people
+# Samskipnad writes as, #samskipnad_… for its rooms, and the bot is
+# @samskipnad (sender_localpart). Until 2026-12-19 it was `demo_`.
 id: samskipnad
 # Zendrite pushes transactions here, on the same machine.
 url: http://127.0.0.1:8104
@@ -15,8 +16,8 @@ rate_limited: false
 namespaces:
   users:
   - exclusive: true
-    regex: "@demo_.*:samskipnad\\.tail3b07b9\\.ts\\.net"
+    regex: "@samskipnad_.*:samskipnad\\.tail3b07b9\\.ts\\.net"
   aliases:
   - exclusive: true
-    regex: "#demo_.*:samskipnad\\.tail3b07b9\\.ts\\.net"
+    regex: "#samskipnad_.*:samskipnad\\.tail3b07b9\\.ts\\.net"
   rooms: []

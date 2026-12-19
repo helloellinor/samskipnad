@@ -44,7 +44,8 @@ func seed(s *Store) error {
 		return Person{ID: id, Name: name, Guardians: guardians}
 	}
 	rsvp := func(ev, rid, who, status string) RSVP {
-		return RSVP{ev, rid, who, status}
+		return RSVP{Event: ev, RecurrenceID: rid, For: who,
+			Status: status}
 	}
 
 	// ----- the team -----

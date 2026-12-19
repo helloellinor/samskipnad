@@ -59,13 +59,24 @@ func main() {
 	if err := open(s, *path); err != nil {
 		log.Fatal(err)
 	}
+	// Members' own Matrix accounts sit beside the log (link.go).
+	linkPath := ""
+	if *path != "" {
+		linkPath = *path + ".matrix.json"
+	}
+	links, err := newLinks(linkPath)
+	if err != nil {
+		log.Fatal(err)
+	}
 	if *hs != "" {
 		m, err := NewMirror(*hs, *reg, *server, s)
 		if err != nil {
 			log.Fatal(err)
 		}
+		m.links = links
 		mirror = m
 		s.Listen(m.Send)
+		go m.Tick(time.Hour)
 		log.Printf("mirroring to %s as an application service", *hs)
 	}
 	log.Printf("listening on http://%s", *addr)
@@ -104,7 +115,7 @@ func main() {
 	mux := routes(s, *dev, ses)
 	styleRoutes(mux, *style)
 	app := &App{s: s, ses: ses, pk: pk, sec: sec, files: files,
-		dev: *dev}
+		dev: *dev, links: links, mx: mirror}
 	app.allRoutes(mux)
 	if mirror != nil {
 		mirror.appRoutes(mux)

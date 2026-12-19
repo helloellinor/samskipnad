@@ -316,7 +316,9 @@ func TestTokenAfterSignIn(t *testing.T) {
 func TestGuardLetsHomeserverThrough(t *testing.T) {
 	ses, _ := newSessions("")
 	mux := http.NewServeMux()
-	(&Mirror{hsToken: "secret"}).appRoutes(mux)
+	m := newMirror("", "test", NewStore())
+	m.hsToken = "secret"
+	m.appRoutes(mux)
 	g := &Guard{ses: ses, next: mux}
 	for auth, want := range map[string]int{
 		"Bearer secret": 200, "Bearer wrong": 403, "": 403} {
