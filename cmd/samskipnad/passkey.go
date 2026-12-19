@@ -343,8 +343,7 @@ func (a *App) pkNew(w W, r R) {
 			http.StatusInternalServerError)
 		return
 	}
-	a.ses.Set(w, me.ID)
-	w.WriteHeader(http.StatusNoContent)
+	a.signedIn(w, me.ID)
 }
 
 func (a *App) pkSignIn(w W, r R) {
@@ -376,6 +375,13 @@ func (a *App) pkSignIn(w W, r R) {
 			http.StatusUnauthorized)
 		return
 	}
-	a.ses.Set(w, in.User)
+	a.signedIn(w, in.User)
+}
+
+// signedIn sets the cookie, and hands passkey.js the form token that
+// goes with it: a form drawn before (joining, starting a group) is
+// sent right after, now as someone signed in.
+func (a *App) signedIn(w W, id string) {
+	w.Header().Set(tokenHeader, a.ses.tokenFor(a.ses.Set(w, id)))
 	w.WriteHeader(http.StatusNoContent)
 }

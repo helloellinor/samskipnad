@@ -22,6 +22,7 @@ const testOrigin = "https://samskipnad.example"
 
 type fakeBrowser struct {
 	t      *testing.T
+	app    *App
 	srv    *httptest.Server
 	key    *ecdsa.PrivateKey
 	cookie *http.Cookie
@@ -36,7 +37,16 @@ func newTestApp(t *testing.T) *fakeBrowser {
 	app.routes(mux)
 	app.passkeyRoutes(mux)
 	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	return &fakeBrowser{t: t, srv: httptest.NewServer(mux), key: key}
+	return &fakeBrowser{t: t, app: app, srv: httptest.NewServer(mux),
+		key: key}
+}
+
+// made is what navigator.credentials.create hands back, for Per.
+func (b *fakeBrowser) made(challenge, user string) map[string]any {
+	spki, _ := x509.MarshalPKIXPublicKey(&b.key.PublicKey)
+	return map[string]any{"name": "Per", "user": user, "id": "cred-1",
+		"key": enc(spki), "alg": -7, "clientDataJSON": enc(
+			clientData("webauthn.create", challenge, testOrigin))}
 }
 
 var enc = base64.RawURLEncoding.EncodeToString

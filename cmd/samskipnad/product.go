@@ -37,6 +37,7 @@ type App struct {
 	s     *Store
 	ses   *Sessions
 	pk    *Passkeys
+	sec   *Secrets // calendar links, recovery codes (secrets.go)
 	files *Files
 	dev   bool // the developer shortcuts (-dev)
 }
@@ -156,7 +157,8 @@ func (a *App) render(w W, r R, name string, d map[string]any) {
 	for k, v := range map[string]any{
 		"Tab": "", "Err": "", "Me": me, "Host": r.Host,
 		"Self": r.URL.RequestURI(), "Dock": dockData{},
-		"SignedIn": ok, "Passkeys": a.pk.count(me.ID)} {
+		"SignedIn": ok, "Passkeys": a.pk.count(me.ID),
+		"CSRF": a.ses.Token(r)} {
 		if _, ok := d[k]; !ok {
 			d[k] = v
 		}
@@ -300,7 +302,10 @@ func (a *App) you(w W, r R) {
 		}
 	})
 	a.render(w, r, "you", map[string]any{
-		"Title": me.Name, "Kids": kids, "Tab": "you"})
+		"Title": me.Name, "Kids": kids, "Tab": "you",
+		"Feed":  a.feedLink(r, personFeed(me.ID)),
+		"Codes": a.sec.CodesLeft(me.ID),
+		"Back":  r.FormValue("back") != "", "Err": r.FormValue("err")})
 }
 
 func (a *App) newGroup(w W, r R) {
@@ -426,13 +431,16 @@ func (a *App) group(w W, r R) {
 			d["Next"] = rows[0]
 		}
 		if org {
-			d["Form"] = newEventForm([]Group{g}, g)
+			f := newEventForm([]Group{g}, g)
+			f.CSRF = a.ses.Token(r)
+			d["Form"] = f
 		}
 	})
 	if d == nil {
 		http.NotFound(w, r)
 		return
 	}
+	d["Feed"] = a.feedLink(r, groupFeed(gid))
 	a.render(w, r, "group", d)
 }
 
@@ -448,6 +456,7 @@ type eventForm struct {
 	Minutes, Times           int
 	Max                      string
 	Join, Err                string
+	CSRF                     string // the form token (guard.go)
 	Modes                    any
 	Lengths, Repeats         []choice
 }
@@ -520,9 +529,10 @@ func (a *App) createForm(w W, r R) {
 		return
 	}
 	g := pick(mine, r.FormValue("g"))
+	f := newEventForm(mine, g)
+	f.CSRF = a.ses.Token(r)
 	a.render(w, r, "create", map[string]any{
-		"Title": "New event", "Form": newEventForm(mine, g),
-		"Tab": "create",
+		"Title": "New event", "Form": f, "Tab": "create",
 	})
 }
 
@@ -540,6 +550,7 @@ func (a *App) create(w W, r R) {
 	r.ParseForm()
 	g := pick(mine, r.FormValue("g"))
 	f := newEventForm(mine, g)
+	f.CSRF = a.ses.Token(r)
 	f.Title = r.FormValue("title")
 	f.Date, f.Time = r.FormValue("date"), r.FormValue("time")
 	f.Where, f.Max = r.FormValue("location"), r.FormValue("max")
@@ -677,7 +688,7 @@ func (a *App) eventPage(w W, r R, key string, notes map[string]note) {
 		}
 		tabs[on].On = true
 		dock := dockFor(st, o, me.ID)
-		dock.Open = true
+		dock.Open, dock.CSRF = true, a.ses.Token(r)
 		org := st.organizes(ev.Group, me.ID)
 		d = map[string]any{
 			"Title": ev.Title, "C": dock.C, "Dock": dock,
@@ -730,6 +741,7 @@ type dockData struct {
 	Taken int
 	Max   int
 	Line  string // where things stand, when nothing went wrong
+	CSRF  string // the form token (guard.go)
 }
 
 func dockFor(st State, o Occurrence, me string) dockData {
@@ -789,7 +801,7 @@ func (a *App) dock(w W, r R) {
 			var o Occurrence
 			if o, found = see(st, key, me.ID); found {
 				d = dockFor(st, o, me.ID)
-				d.Open = true
+				d.Open, d.CSRF = true, a.ses.Token(r)
 			}
 		})
 	}
@@ -1188,7 +1200,7 @@ func (a *App) answer(w W, r R) {
 		var o Occurrence
 		if o, found = see(st, key, me.ID); found {
 			d = dockFor(st, o, me.ID)
-			d.Open = true
+			d.Open, d.CSRF = true, a.ses.Token(r)
 		}
 	})
 	if !found {

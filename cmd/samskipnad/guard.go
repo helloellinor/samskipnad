@@ -1,0 +1,110 @@
+package main
+
+// The guard stands in front of every route. A form, or any request
+// that changes something, is let through only if it was sent from one
+// of this site's own pages (cross-site request forgery: another site
+// cannot make your browser answer, join or sign out for you).
+//
+// Two checks, both needed:
+//
+//   - The browser's word. Browsers say where a request comes from
+//     (Sec-Fetch-Site, and Origin before that); anything from another
+//     site is refused. This is all someone not signed in has, since
+//     nothing about them is kept.
+//   - A token. Each page carries one (Sessions.Token): a hidden field
+//     in every form, a <meta> for passkey.js, which sends it as a
+//     header. It is the sign-in cookie signed once more, so another
+//     site cannot know it, and it changes when the person is signed
+//     out everywhere.
+//
+// The guard also sends a few headers on every answer: pages may only
+// be framed by this site (a hidden frame cannot trick a click), links
+// out say nothing of the page they came from (calendar and invite
+// links hold secrets), and a file is never read as another type.
+
+import (
+	"crypto/hmac"
+	"log"
+	"mime"
+	"net/http"
+	"net/url"
+)
+
+// The token's names: the form field, the header and the <meta>.
+const (
+	tokenField  = "csrf"
+	tokenHeader = "X-CSRF-Token"
+)
+
+const tooOld = "This page is too old to send from. " +
+	"Load it again and try once more."
+
+type Guard struct {
+	ses    *Sessions
+	origin string // the -origin flag; "" = the host asked for
+	next   http.Handler
+}
+
+func (g *Guard) ServeHTTP(w W, r R) {
+	h := w.Header()
+	h.Set("X-Frame-Options", "SAMEORIGIN")
+	h.Set("Content-Security-Policy", "frame-ancestors 'self'")
+	h.Set("Referrer-Policy", "same-origin")
+	h.Set("X-Content-Type-Options", "nosniff")
+	switch r.Method {
+	case http.MethodGet, http.MethodHead, http.MethodOptions:
+		g.next.ServeHTTP(w, r)
+		return
+	}
+	if why := g.refuse(w, r); why != "" {
+		log.Printf("refused %s %s: %s", r.Method, r.URL.Path, why)
+		http.Error(w, tooOld, http.StatusForbidden)
+		return
+	}
+	g.next.ServeHTTP(w, r)
+}
+
+// refuse says why a request may not change anything, or "".
+func (g *Guard) refuse(w W, r R) string {
+	if !g.sameSite(r) {
+		return "sent from another site"
+	}
+	sent := r.Header.Get(tokenHeader)
+	if sent == "" {
+		ct, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+		if ct == "multipart/form-data" {
+			// A paper: read here with the handler's own limits
+			// (eventpage.go); the handler then finds it read.
+			r.Body = http.MaxBytesReader(w, r.Body, maxPaper+1<<20)
+			r.ParseMultipartForm(1 << 20)
+		}
+		sent = r.PostFormValue(tokenField)
+	}
+	want := g.ses.Token(r)
+	if !hmac.Equal([]byte(sent), []byte(want)) {
+		return "no token, or the wrong one"
+	}
+	return ""
+}
+
+// sameSite is the browser's word that a request came from this site.
+// A browser too old to say either is let through here; the token
+// still holds for anyone signed in.
+func (g *Guard) sameSite(r R) bool {
+	switch r.Header.Get("Sec-Fetch-Site") {
+	case "same-origin", "none": // "none": typed, or a bookmark
+		return true
+	case "":
+	default: // cross-site, or same-site from a neighbouring host
+		return false
+	}
+	o := r.Header.Get("Origin")
+	if o == "" {
+		return true
+	}
+	if g.origin != "" {
+		return o == g.origin
+	}
+	u, err := url.Parse(o)
+	return err == nil && u.Host == r.Host
+}

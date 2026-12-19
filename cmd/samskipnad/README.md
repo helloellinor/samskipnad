@@ -75,6 +75,42 @@ holds it. Under someone else's name (`bitraf.no/maallaget`) people
 would make new passkeys after a move. That is one more reason for
 the readable group addresses in "Not done".
 
+### Safe enough for strangers (2026-12-19)
+
+- **Forged requests** (`guard.go`). Every POST passes a guard in
+  front of all routes. The browser's own word (`Sec-Fetch-Site`, or
+  `Origin` from older browsers) must say it came from this site, and
+  the form must carry a token: a hidden `csrf` field, or the
+  `X-CSRF-Token` header that `passkey.js` sends from
+  `<meta name="csrf">`. The token is the sign-in cookie signed once
+  more. Someone not signed in has nothing kept about them, so their
+  forms (joining, starting a group, signing in) rest on the
+  browser's word. Every answer also says `X-Frame-Options:
+  SAMEORIGIN`, `Referrer-Policy: same-origin` (calendar and invite
+  links hold secrets) and `nosniff`.
+- **Calendar links** (`feeds.go`). `/feed/{secret}.ics`: one for each
+  person (on `/you`: everything they and their children are on) and
+  one for each group (on the group page, for its members: all its
+  events, private ones too). "New link" makes another and kills the
+  old; for a group, only an organizer can. `/calendar.ics?who=` is
+  left for `-dev` only.
+- **Recovery codes** (`recover.go`). On `/you`, "Make codes" shows
+  eight codes once (`Cache-Control: no-store`); making new ones kills
+  the old. `/recover` takes one: each works once, any case, with or
+  without dashes, thirty tries a minute. Using one signs that person
+  out on every other browser, so a lost phone's cookie stops working.
+- **Backup** (`backup.go`). `-backup DIR` copies the log (from
+  memory, never half an entry), the key, the passkeys and the secrets
+  to `DIR/<date>/` at start and once a day, and papers to
+  `DIR/files/`; the last 14 days are kept. Same disk is no backup
+  against the disk: point it elsewhere, or copy it off.
+
+The secret parts sit in `<log>.secrets.json` beside the log, never in
+it: calendar secrets, the sha256 of each unused recovery code, and a
+count of how often each person was signed out everywhere. The cookie
+signs that count once it is above zero, so cookies made before this
+change still work. Copy this file with the log when a group moves.
+
 ### The screens
 
 `product.go` and `product.html`. What a coach, a parent or a studio
@@ -232,8 +268,8 @@ knowing who else booked Monday's class.
    Torleiv cannot book a class without being a studio member.
 5. **`/matrix`**: search for `refused` and `join_rule`.
 6. **Calendars**: `/g/studio/calendar.ics` is the open timetable,
-   with weekly classes as `RRULE`s. `/calendar.ics?who=nora` is
-   Nora's own across all her groups.
+   with weekly classes as `RRULE`s (with `-dev`). Nora's own, across
+   all her groups, is the secret link on her `/you` page.
 
 ## The log
 
@@ -338,8 +374,8 @@ the company. It leaves out roles and money.
    but in Matrix every room member can read every state event. A
    studio class room would show all bookings to everyone in it.
    Bookings may need to go to the organizer only, not into the room.
-5. **The personal calendar feed** has no secret in its URL yet:
-   anyone who guesses `?who=emil` reads Emil's private events.
+5. **The personal calendar feed** had no secret in its URL. Solved
+   2026-12-19: `/feed/{secret}.ics`, renewable (above).
 6. **Attendance** (came / did not come) is in kjernekraft's model but
    in none of the three protocols.
 7. **Studio money** (memberships, punch cards) is far richer than a
@@ -386,11 +422,12 @@ between servers a matter of Matrix's own replication.
 Nothing goes to the fediverse: no HTTP signatures, no inbox. Matrix
 is one-way (above). Cancelling a booking does not leave the room.
 
-The screens: a passkey lost with every device it was on is the end of
-that account. Gehør's written-down code would bring them back; it
-isn't copied over yet. Passkeys have only been tested with a software key in
-`passkey_test.go`, not yet with a real phone. No CSRF tokens. No QR code for the
-link. English only, with no translation keys. A visitor to an open
+The screens: passkeys have only been tested with a software key in
+`passkey_test.go`, not yet with a real phone. A passkey cannot be
+removed from `/you`, so one on a lost phone stays valid (the phone's
+own lock guards it); a recovery code signs out its cookie only. The
+sign-in limit trusts the first `X-Forwarded-For` address, which a
+client can make up. No QR code for the link. English only, with no translation keys. A visitor to an open
 event (Amir and the café) has no screen yet; they only reach it
 through the open calendar. The dock's height is a guess in CSS where
 kjernekraft measures it; with three children it can cover the last

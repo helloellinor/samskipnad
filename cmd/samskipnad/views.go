@@ -85,11 +85,13 @@ func eventICS(o Occurrence, base string) string {
 	return c.b.String()
 }
 
-func groupICS(st State, gid, base string) string {
+// With private, the group's private events are in it too: the
+// members' feed, behind a secret link (feeds.go).
+func groupICS(st State, gid, base string, private bool) string {
 	var c ics
 	c.open(st.Groups[gid].Name)
 	for _, ev := range sortedEvents(st) {
-		if ev.Group != gid || ev.Privacy != "public" {
+		if ev.Group != gid || ev.Privacy != "public" && !private {
 			continue
 		}
 		start, end, err := ev.Times()

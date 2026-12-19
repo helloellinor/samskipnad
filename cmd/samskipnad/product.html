@@ -22,6 +22,7 @@
 {{define "head"}}<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="csrf" content="{{.CSRF}}">
 <title>{{.Title}} — Samskipnad</title>
 <link rel="preload" href="/static/fonts/UnionGothic-Variable.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/static/fonts/Ubuntu-R.woff2" as="font" type="font/woff2" crossorigin>
@@ -61,6 +62,8 @@
 .takav .btn-danger { padding: 0 .6rem; line-height: 1.6; }
 .janei label { margin-right: var(--rom-2); white-space: nowrap; }
 .setningsskjema input[name^="q-"] { min-width: min(16rem, 100%); }
+/* A lone button under a note (a new calendar link, new codes). */
+.content-section > form:not([class]) { margin-top: var(--rom-2); }
 </style>
 </head><body>
 {{template "merke_defs"}}
@@ -86,6 +89,9 @@
 </body></html>{{end}}
 
 {{define "err"}}{{with .Err}}<p class="svar gale" role="alert">{{.}}</p>{{end}}{{end}}
+
+{{/* Every form that posts carries the page's token (guard.go). */}}
+{{define "csrf"}}<input type="hidden" name="csrf" value="{{.}}">{{end}}
 
 {{/* kjernekraft's components/common/merke-defs.html, comments left
      out. Shared filters and shapes for every clock on the page. */}}
@@ -222,6 +228,7 @@
 </div>{{end}}
 <div class="dokkhandling">
 {{range $i, $r := .Rows}}<form class="dokkrad" method="post" action="/answer" hx-post="/answer" hx-target="#timedokk" hx-select="#timedokk" hx-swap="outerHTML">
+{{template "csrf" $.CSRF}}
 <input type="hidden" name="event" value="{{$.C.UID}}">
 <input type="hidden" name="rid" value="{{$.C.RID}}">
 <input type="hidden" name="for" value="{{.Who.ID}}">
@@ -245,6 +252,7 @@
      back as the form with what was typed and the reason under it; a
      yes moves you to the group (HX-Location). */}}
 {{define "nyhending"}}<form class="setningsskjema" id="nyhending" method="post" action="/create" hx-post="/create" hx-target="this" hx-select="#nyhending" hx-swap="outerHTML">
+{{template "csrf" .CSRF}}
 {{if gt (len .Mine) 1}}<p class="setning">In
 <select name="g" class="felt" aria-label="Group">{{range .Mine}}<option value="{{.ID}}"{{if eq .ID $.G.ID}} selected{{end}}>{{.Name}}</option>{{end}}</select>:</p>
 {{else}}<input type="hidden" name="g" value="{{.G.ID}}">{{end}}
@@ -351,6 +359,15 @@ room for <input type="number" name="max" class="felt felt-tal" min="1" placehold
 <input type="text" readonly value="{{.Link}}" aria-label="Invite link">
 </div>
 </div>{{end}}
+{{with .Feed}}<div class="content-section">
+<h2 class="section-title">Calendar</h2>
+<div class="notat">
+<p class="merknad opplysing">All the group's events. Add this link to your phone's calendar. Anyone with it can read them.</p>
+<input type="text" readonly value="{{.}}" aria-label="Calendar link">
+</div>
+{{if $.Organizer}}<form method="post" action="/g/{{$.G.ID}}/feed">{{template "csrf" $.CSRF}}<button class="btn">New link</button></form>
+<p class="merknad">A new link stops the old one working, for everyone.</p>{{end}}
+</div>{{end}}
 <div class="content-section">
 <h2 class="section-title">People</h2>
 {{with .People}}{{template "folk" .}}{{else}}<p class="no-data">Nobody yet. Send the link.</p>{{end}}
@@ -402,7 +419,7 @@ room for <input type="number" name="max" class="felt felt-tal" min="1" placehold
 </div>{{end}}
 {{with .Forms}}<div class="content-section">
 <h2 class="section-title">Form</h2>
-{{range .}}{{template "svarskjema" (dict "F" . "Key" $.Key "Many" (gt (len $.Forms) 1))}}{{end}}
+{{range .}}{{template "svarskjema" (dict "F" . "Key" $.Key "Many" (gt (len $.Forms) 1) "CSRF" $.CSRF)}}{{end}}
 </div>{{end}}
 <div class="content-section" id="lister">
 <nav class="faner" aria-label="Lists" hx-boost="true" hx-target="#lister" hx-select="#lister" hx-swap="outerHTML show:none">
@@ -416,6 +433,7 @@ room for <input type="number" name="max" class="felt felt-tal" min="1" placehold
 <div class="content-section">
 <h2 class="section-title">Place</h2>
 <form class="setningsskjema" id="stad" method="post" action="/where/{{$.Key}}" hx-post="/where/{{$.Key}}" hx-target="#hending" hx-select="#hending" hx-swap="outerHTML">
+{{template "csrf" $.CSRF}}
 <p class="setning">At <input type="text" name="location" class="felt" placeholder="the hall" aria-label="Place" value="{{.Where}}">,
 <input type="text" name="address" class="felt" placeholder="Storgata 1, Oslo" aria-label="Address" value="{{.Address}}">.</p>
 <p class="setning">Pin: <input type="text" name="pin" class="felt" placeholder="a link from a map" aria-label="Coordinates, or a link from a map" value="{{.Pin}}">.
@@ -426,9 +444,10 @@ room for <input type="number" name="max" class="felt felt-tal" min="1" placehold
 <div class="content-section">
 <h2 class="section-title">Papers</h2>
 {{with .Papers}}<ul class="gruppeliste">{{range .}}
-<li class="grupperad"><span class="gruppenamn">{{.Title}}</span>{{template "takav" (dict "Do" "/papers/" "Key" $.Key "Value" .Href "Name" .Title)}}</li>{{end}}
+<li class="grupperad"><span class="gruppenamn">{{.Title}}</span>{{template "takav" (dict "Do" "/papers/" "Key" $.Key "Value" .Href "Name" .Title "CSRF" $.CSRF)}}</li>{{end}}
 </ul>{{end}}
 <form class="setningsskjema" id="papir" method="post" enctype="multipart/form-data" action="/papers/{{$.Key}}" hx-post="/papers/{{$.Key}}" hx-encoding="multipart/form-data" hx-target="#hending" hx-select="#hending" hx-swap="outerHTML">
+{{template "csrf" $.CSRF}}
 <p class="setning"><input type="file" name="file" class="felt" required aria-label="File">
 called <input type="text" name="title" class="felt" placeholder="Consent form" aria-label="Title">.
 <button class="btn">Add</button></p>
@@ -438,9 +457,10 @@ called <input type="text" name="title" class="felt" placeholder="Consent form" a
 <div class="content-section">
 <h2 class="section-title">Form</h2>
 {{with .Questions}}<ul class="gruppeliste">{{range .}}
-<li class="grupperad"><span class="gruppenamn">{{.Text}}</span> <span class="gruppetal">{{if eq .Kind "yesno"}}yes or no{{else}}in words{{end}}, {{if eq .When "during"}}on the day{{else}}before{{end}}</span>{{template "takav" (dict "Do" "/ask/" "Key" $.Key "Value" .ID "Name" .Text)}}</li>{{end}}
+<li class="grupperad"><span class="gruppenamn">{{.Text}}</span> <span class="gruppetal">{{if eq .Kind "yesno"}}yes or no{{else}}in words{{end}}, {{if eq .When "during"}}on the day{{else}}before{{end}}</span>{{template "takav" (dict "Do" "/ask/" "Key" $.Key "Value" .ID "Name" .Text "CSRF" $.CSRF)}}</li>{{end}}
 </ul>{{end}}
 <form class="setningsskjema" id="sporsmal" method="post" action="/ask/{{$.Key}}" hx-post="/ask/{{$.Key}}" hx-target="#hending" hx-select="#hending" hx-swap="outerHTML">
+{{template "csrf" $.CSRF}}
 <p class="setning">Ask <input type="text" name="text" class="felt" required placeholder="Any allergies?" aria-label="Question">
 <select name="kind" class="felt" aria-label="Answered"><option value="text">in words</option><option value="yesno">yes or no</option></select>,
 <select name="when" class="felt" aria-label="When"><option value="before">before</option><option value="during">on the day</option></select>.
@@ -464,6 +484,7 @@ called <input type="text" name="title" class="felt" placeholder="Consent form" a
 
 {{/* The cross that takes a paper or a question off an event. */}}
 {{define "takav"}}<form class="takav" method="post" action="{{.Do}}{{.Key}}" hx-post="{{.Do}}{{.Key}}" hx-target="#hending" hx-select="#hending" hx-swap="outerHTML">
+{{template "csrf" .CSRF}}
 <input type="hidden" name="remove" value="{{.Value}}">
 <button class="btn-danger" aria-label="Take off {{.Name}}">&times;</button>
 </form>{{end}}
@@ -471,6 +492,7 @@ called <input type="text" name="title" class="felt" placeholder="Consent form" a
 {{/* One person's form: a sentence a line, yes and no as two
      buttons, words as a field. */}}
 {{define "svarskjema"}}{{with .F}}<form class="setningsskjema" id="{{.ID}}" method="post" action="/reply/{{$.Key}}" hx-post="/reply/{{$.Key}}" hx-target="#hending" hx-select="#hending" hx-swap="outerHTML">
+{{template "csrf" $.CSRF}}
 <input type="hidden" name="for" value="{{.Who.ID}}">
 {{if $.Many}}<p class="setning"><b>{{if .Self}}You{{else}}{{.Who.Name}}{{end}}</b></p>{{end}}
 {{range .Lines}}<p class="setning">{{.Q.Text}}
@@ -492,6 +514,7 @@ called <input type="text" name="title" class="felt" placeholder="Consent form" a
      passkey first (passkey.js): that is when the cookie comes. These
      forms change who you are, so they load a whole page. */}}
 {{define "nygruppe"}}<form class="setningsskjema" method="post" action="/new"{{if not .SignedIn}} data-passkey="new"{{end}}>
+{{template "csrf" .CSRF}}
 <p class="setning">{{if not .SignedIn}}I'm
 <input type="text" name="name" class="felt" required autocomplete="name" placeholder="your name" aria-label="Your name">,
 and I'm starting{{else}}I'm starting{{end}}
@@ -507,6 +530,7 @@ and I'm starting{{else}}I'm starting{{end}}
 <h2 class="section-title">Been here before?</h2>
 <p><button type="button" class="btn" data-passkey="signin">Sign in with a passkey</button></p>
 <p class="fylgja" id="passkeysvar" role="status"></p>
+<p class="merknad"><a href="/recover">Lost your passkey? Use a recovery code.</a></p>
 </div>{{end}}
 
 {{/* The front page, for someone not signed in: what it is, the three
@@ -569,6 +593,7 @@ and I'm starting{{else}}I'm starting{{end}}
 <p class="briefing"><span class="ord">{{.Inviter}}</span> invited you. <b class="tal">{{.Count}}</b> {{if eq .Count 1}}person is{{else}}people are{{end}} in it.</p>
 </div>
 <form class="setningsskjema" method="post"{{if not .SignedIn}} data-passkey="new"{{end}}>
+{{template "csrf" .CSRF}}
 <p class="setning">{{if not .SignedIn}}I'm
 <input type="text" name="name" class="felt" required autocomplete="name" placeholder="your name" aria-label="Your name">,
 and{{end}}
@@ -595,18 +620,72 @@ and{{end}}
 <h1 class="page-title" lang="no">{{.Me.Name}}</h1>
 <p class="briefing">{{if .Passkeys}}You have <b class="tal">{{.Passkeys}}</b> {{if eq .Passkeys 1}}passkey{{else}}passkeys{{end}}.{{else}}Only this browser knows you.{{end}}</p>
 </div>
+{{template "err" .}}
+{{if .Back}}<p class="merknad opplysing" role="status">You're back in. Every other browser you were signed in on is signed out. Make a passkey on this device, and new recovery codes.</p>{{end}}
 <div class="content-section">
 <h2 class="section-title">Passkeys</h2>
 <p><button type="button" class="btn" data-passkey="add">Make {{if .Passkeys}}another{{else}}a{{end}} passkey</button></p>
 <p class="fylgja" id="passkeysvar" role="status"></p>
 </div>
+<div class="content-section">
+<h2 class="section-title">Recovery codes</h2>
+<p>{{if .Codes}}You have <b class="tal">{{.Codes}}</b> unused {{if eq .Codes 1}}code{{else}}codes{{end}}.{{else}}You have none.{{end}} If you lose every device with your passkey, a code gets you back in, once.</p>
+<form method="post" action="/you/codes">{{template "csrf" .CSRF}}<button class="btn">{{if .Codes}}Make new codes{{else}}Make codes{{end}}</button></form>
+</div>
+{{with .Feed}}<div class="content-section" id="calendar">
+<h2 class="section-title">Your calendar</h2>
+<div class="notat">
+<p class="merknad opplysing">Everything you and your children are on. Add this link to your phone's calendar. Anyone with it can read your calendar.</p>
+<input type="text" readonly value="{{.}}" aria-label="Calendar link">
+</div>
+<form method="post" action="/you/feed">{{template "csrf" $.CSRF}}<button class="btn">New link</button></form>
+<p class="merknad">A new link stops the old one working.</p>
+</div>{{end}}
 {{with .Kids}}<div class="content-section">
 <h2 class="section-title">Children you answer for</h2>
 {{template "folk" .}}
 </div>{{end}}
 <div class="content-section">
-<form method="post" action="/signout"><button class="btn">Sign out</button></form>
+<form method="post" action="/signout">{{template "csrf" .CSRF}}<button class="btn">Sign out</button></form>
 </div>
+</div>
+</div>
+{{template "foot" .}}{{end}}
+
+{{/* The recovery codes, shown this once. */}}
+{{define "codes"}}{{template "head" .}}
+<div class="heimeoppsett">
+<div class="heimespalte">
+<div class="heimehovud">
+<h1 class="page-title">Recovery codes</h1>
+<p class="briefing">Write these down, or print this page, and keep them somewhere safe. You will not see them again.</p>
+</div>
+<div class="content-section">
+<ul class="gruppeliste">{{range .Codes}}
+<li class="grupperad"><code class="koordinatar">{{.}}</code></li>{{end}}
+</ul>
+<p>Each one works once. Your old codes no longer work.</p>
+<p><a class="btn" href="/you">Done</a></p>
+</div>
+</div>
+</div>
+{{template "foot" .}}{{end}}
+
+{{/* Using a recovery code. */}}
+{{define "recover"}}{{template "head" .}}
+<div class="heimeoppsett">
+<div class="heimespalte">
+<div class="heimehovud">
+<h1 class="page-title">Use a recovery code</h1>
+<p class="briefing">For when every device with your passkey is gone.</p>
+</div>
+<form class="setningsskjema" method="post" action="/recover">
+{{template "csrf" .CSRF}}
+<p class="setning">My code is
+<input type="text" name="code" class="felt" required autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="abcd-efgh-jkmn" aria-label="Recovery code">.
+<button class="btn-primary">Get back in</button></p>
+<p class="fylgja{{if .Err}} gale{{end}}" role="status">{{.Err}}</p>
+</form>
 </div>
 </div>
 {{template "foot" .}}{{end}}
