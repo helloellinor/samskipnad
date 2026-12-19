@@ -4,6 +4,7 @@ package main
 // for one sign-in, and using one signs every other browser out.
 
 import (
+	"fmt"
 	"net/http"
 	"net/url"
 	"os"
@@ -49,7 +50,7 @@ func TestRecoveryCodes(t *testing.T) {
 	// The phone is lost. On a new laptop, a code, typed loosely.
 	laptop := st.visitor("")
 	typed := strings.ToUpper(strings.ReplaceAll(codes[0][1], "-", " "))
-	res, _ = laptop.post("/recover",
+	res, _ = laptop.post("/account-recovery",
 		url.Values{"csrf": {laptop.token()}, "code": {typed}})
 	if res.StatusCode != http.StatusSeeOther ||
 		res.Header.Get("Location") != "/you?back=1" {
@@ -68,12 +69,17 @@ func TestRecoveryCodes(t *testing.T) {
 			res.StatusCode)
 	}
 
+	// A refusal goes back to the page it was sent from.
 	refused := func(code string) bool {
-		v := st.visitor("")
-		res, _ := v.post("/recover",
-			url.Values{"csrf": {v.token()}, "code": {code}})
-		loc := res.Header.Get("Location")
-		return strings.HasPrefix(loc, "/recover?err=")
+		ok := true
+		for _, p := range recoveries {
+			v := st.visitor("")
+			res, _ := v.post(p.path,
+				url.Values{"csrf": {v.token()}, "code": {code}})
+			loc := res.Header.Get("Location")
+			ok = ok && strings.HasPrefix(loc, p.path+"?err=")
+		}
+		return ok
 	}
 	if !refused(codes[0][1]) {
 		t.Error("a used code worked twice")
@@ -88,13 +94,57 @@ func TestRecoveryCodes(t *testing.T) {
 	}
 }
 
-// Guessing is slow: thirty tries a minute from one address.
+// The page under both its names: the same form, each with its own
+// title, each posting to itself. The old working name is gone.
+func TestRecoveryNames(t *testing.T) {
+	st := newSite(t)
+	v := st.visitor("")
+	const h1 = `<h1 class="page-title" lang="%s">%s</h1>`
+	for _, p := range recoveries {
+		res, body := v.get(p.path)
+		title := fmt.Sprintf(h1, p.lang, p.title)
+		if res.StatusCode != 200 || !strings.Contains(body, title) ||
+			!strings.Contains(body, `action="`+p.path+`"`) ||
+			!strings.Contains(body, `name="code"`) {
+			t.Errorf("%s: %d, title or form missing", p.path,
+				res.StatusCode)
+		}
+	}
+	if recoveries[0].title != "Account recovery" ||
+		recoveries[1].title != "Gjenoppretting" {
+		t.Error("the titles are not the chosen words")
+	}
+	if res, _ := v.get("/recover"); res.StatusCode != 404 {
+		t.Errorf("/recover: %d", res.StatusCode)
+	}
+	// Both names are linked from the sign-in box and from /you.
+	for who, page := range map[string]string{"": "/", "ola": "/you"} {
+		_, body := st.visitor(who).get(page)
+		for _, p := range recoveries {
+			if !strings.Contains(body, `href="`+p.path+`"`) {
+				t.Errorf("%s has no link to %s", page, p.path)
+			}
+		}
+	}
+	// A code works under the Norwegian name as under the English.
+	codes, _ := st.app.sec.NewCodes("nora")
+	res, _ := v.post("/gjenoppretting",
+		url.Values{"csrf": {v.token()}, "code": {codes[0]}})
+	if res.Header.Get("Location") != "/you?back=1" {
+		t.Errorf("a code at /gjenoppretting: %d %s", res.StatusCode,
+			res.Header.Get("Location"))
+	}
+}
+
+// Guessing is slow: thirty tries a minute from one address, counted
+// across both names of the page.
 func TestRecoveryRateLimit(t *testing.T) {
 	st := newSite(t)
 	v := st.visitor("")
 	tok := v.token()
 	for i := range 40 {
-		res, _ := v.post("/recover", url.Values{"csrf": {tok},
+		p := recoveries[i%len(recoveries)].path
+		res, _ := v.post(p, url.Values{"csrf": {tok},
 			"code": {"aaaa-bbbb-cccc"}})
 		if res.StatusCode == http.StatusTooManyRequests {
 			return

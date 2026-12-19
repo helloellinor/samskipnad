@@ -7,19 +7,41 @@ package main
 // signs the person in on this browser and out on every other, so a
 // lost phone's cookie stops working too.
 //
-//	POST /you/codes  a new set of codes, shown once; old ones die
-//	GET  /recover    the form for a code
-//	POST /recover    a code: signed in, everywhere else signed out
+//	POST /you/codes          a new set of codes, shown once; old die
+//	GET  /account-recovery   the form for a code
+//	POST /account-recovery   a code: signed in, everywhere else out
+//	     /gjenoppretting     the same page under its Norwegian name
+//
+// The page has a name in each language, chosen with the user on
+// 2026-12-19. Both addresses serve the same page and take the same
+// post; only the title follows the address. Tries from both count
+// against one limit, since it is kept by address (Passkeys.allow).
 
 import (
 	"net/http"
 	"strings"
 )
 
+// recovery is the recovery page under one of its names.
+type recovery struct {
+	path, title, lang string
+}
+
+var recoveries = []recovery{
+	{"/account-recovery", "Account recovery", "en"},
+	{"/gjenoppretting", "Gjenoppretting", "nb"},
+}
+
 func (a *App) recoverRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /you/codes", a.newCodes)
-	mux.HandleFunc("GET /recover", a.recoverForm)
-	mux.HandleFunc("POST /recover", a.recover)
+	for _, p := range recoveries {
+		mux.HandleFunc("GET "+p.path, func(w W, r R) {
+			a.recoverForm(w, r, p)
+		})
+		mux.HandleFunc("POST "+p.path, func(w W, r R) {
+			a.recover(w, r, p)
+		})
+	}
 }
 
 func (a *App) newCodes(w W, r R) {
@@ -39,12 +61,13 @@ func (a *App) newCodes(w W, r R) {
 		"Title": "Recovery codes", "Codes": codes, "Tab": "you"})
 }
 
-func (a *App) recoverForm(w W, r R) {
+func (a *App) recoverForm(w W, r R, p recovery) {
 	a.render(w, r, "recover", map[string]any{
-		"Title": "Use a recovery code", "Err": r.FormValue("err")})
+		"Title": p.title, "Lang": p.lang, "Action": p.path,
+		"Err": r.FormValue("err")})
 }
 
-func (a *App) recover(w W, r R) {
+func (a *App) recover(w W, r R, p recovery) {
 	if !a.pk.allow(r) {
 		http.Error(w, "Too many tries. Wait a minute.",
 			http.StatusTooManyRequests)
@@ -62,7 +85,7 @@ func (a *App) recover(w W, r R) {
 		}
 	}
 	if err != nil {
-		fail(w, r, "/recover", err)
+		fail(w, r, p.path, err)
 		return
 	}
 	a.ses.Set(w, person)

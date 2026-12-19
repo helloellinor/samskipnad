@@ -96,8 +96,12 @@ the readable group addresses in "Not done".
   left for `-dev` only.
 - **Recovery codes** (`recover.go`). On `/you`, "Make codes" shows
   eight codes once (`Cache-Control: no-store`); making new ones kills
-  the old. `/recover` takes one: each works once, any case, with or
-  without dashes, thirty tries a minute. Using one signs that person
+  the old. The recovery page takes one: each works once, any case,
+  with or without dashes, thirty tries a minute. It has a name in
+  each language, chosen 2026-12-19: "Account recovery" at
+  `/account-recovery` and "Gjenoppretting" at `/gjenoppretting`,
+  one page under both (the title follows the address; both share the
+  form token and the limit). Using a code signs that person
   out on every other browser, so a lost phone's cookie stops working.
 - **Backup** (`backup.go`). `-backup DIR` copies the log (from
   memory, never half an entry), the key, the passkeys and the secrets

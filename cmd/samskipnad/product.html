@@ -530,7 +530,7 @@ and I'm starting{{else}}I'm starting{{end}}
 <h2 class="section-title">Been here before?</h2>
 <p><button type="button" class="btn" data-passkey="signin">Sign in with a passkey</button></p>
 <p class="fylgja" id="passkeysvar" role="status"></p>
-<p class="merknad"><a href="/recover">Lost your passkey? Use a recovery code.</a></p>
+{{template "gjenoppretting"}}
 </div>{{end}}
 
 {{/* The front page, for someone not signed in: what it is, the three
@@ -631,6 +631,7 @@ and{{end}}
 <h2 class="section-title">Recovery codes</h2>
 <p>{{if .Codes}}You have <b class="tal">{{.Codes}}</b> unused {{if eq .Codes 1}}code{{else}}codes{{end}}.{{else}}You have none.{{end}} If you lose every device with your passkey, a code gets you back in, once.</p>
 <form method="post" action="/you/codes">{{template "csrf" .CSRF}}<button class="btn">{{if .Codes}}Make new codes{{else}}Make codes{{end}}</button></form>
+{{template "gjenoppretting"}}
 </div>
 {{with .Feed}}<div class="content-section" id="calendar">
 <h2 class="section-title">Your calendar</h2>
@@ -671,15 +672,19 @@ and{{end}}
 </div>
 {{template "foot" .}}{{end}}
 
-{{/* Using a recovery code. */}}
+{{/* The way to the recovery page, by both its names. */}}
+{{define "gjenoppretting"}}<p class="merknad">Lost your passkey? <a href="/account-recovery">Account recovery</a> &middot; <a href="/gjenoppretting" lang="nb">Gjenoppretting</a></p>{{end}}
+
+{{/* Using a recovery code, under either name: the title and the
+     address it posts to follow the address it was opened at. */}}
 {{define "recover"}}{{template "head" .}}
 <div class="heimeoppsett">
 <div class="heimespalte">
 <div class="heimehovud">
-<h1 class="page-title">Use a recovery code</h1>
-<p class="briefing">For when every device with your passkey is gone.</p>
+<h1 class="page-title" lang="{{.Lang}}">{{.Title}}</h1>
+<p class="briefing">For when every device with your passkey is gone. Use one of your recovery codes.</p>
 </div>
-<form class="setningsskjema" method="post" action="/recover">
+<form class="setningsskjema" method="post" action="{{.Action}}">
 {{template "csrf" .CSRF}}
 <p class="setning">My code is
 <input type="text" name="code" class="felt" required autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="abcd-efgh-jkmn" aria-label="Recovery code">.

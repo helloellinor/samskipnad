@@ -135,8 +135,8 @@ func TestGuardWantsToken(t *testing.T) {
 	routes := []string{"/answer", "/create", "/new", "/signout",
 		"/where/camp", "/papers/camp", "/ask/camp", "/reply/camp",
 		"/join/x", "/you/feed", "/you/codes", "/g/g12/feed",
-		"/recover", "/passkey/challenge", "/passkey/new",
-		"/passkey/signin"}
+		"/account-recovery", "/gjenoppretting", "/passkey/challenge",
+		"/passkey/new", "/passkey/signin"}
 	for _, path := range routes {
 		for name, tok := range map[string]string{
 			"no": "", "ola's": olaTok, "a made-up": "abc"} {
@@ -243,7 +243,8 @@ func TestEveryFormHasToken(t *testing.T) {
 		}
 	})
 	pages := map[string][]string{
-		"": {"/", "/?start=1", "/recover", "/join/" + invite},
+		"": {"/", "/?start=1", "/account-recovery",
+			"/gjenoppretting", "/join/" + invite},
 		"kari": {"/", "/groups", "/g/g12", "/create", "/you",
 			"/e/camp", "/dokk/match"},
 		"ola":    {"/e/camp", "/dokk/camp", "/g/g12"},

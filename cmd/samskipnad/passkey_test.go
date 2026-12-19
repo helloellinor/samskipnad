@@ -110,7 +110,7 @@ func TestClientAddr(t *testing.T) {
 		{"[::1]:5000", "1.2.3.4,198.51.100.9", "198.51.100.9"},
 		{"127.0.0.1:5000", " , ", "127.0.0.1"},
 	} {
-		r := httptest.NewRequest("POST", "/recover", nil)
+		r := httptest.NewRequest("POST", "/account-recovery", nil)
 		r.RemoteAddr = c.remote
 		if c.fwd != "" {
 			r.Header.Set("X-Forwarded-For", c.fwd)
@@ -121,7 +121,7 @@ func TestClientAddr(t *testing.T) {
 		}
 	}
 	// Two forwarded headers: the proxy's is the last line.
-	r := httptest.NewRequest("POST", "/recover", nil)
+	r := httptest.NewRequest("POST", "/account-recovery", nil)
 	r.RemoteAddr = "127.0.0.1:5000"
 	r.Header.Add("X-Forwarded-For", "1.2.3.4")
 	r.Header.Add("X-Forwarded-For", "198.51.100.9")
@@ -134,7 +134,7 @@ func TestClientAddr(t *testing.T) {
 	pk, _ := newPasskeys("", "")
 	stopped := false
 	for i := range 40 {
-		r := httptest.NewRequest("POST", "/recover", nil)
+		r := httptest.NewRequest("POST", "/account-recovery", nil)
 		r.RemoteAddr = "203.0.113.7:5000"
 		r.Header.Set("X-Forwarded-For", fmt.Sprintf("10.0.0.%d", i))
 		stopped = stopped || !pk.allow(r)
