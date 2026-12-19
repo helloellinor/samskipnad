@@ -40,6 +40,7 @@ const prefix = "demo_"
 
 type Mirror struct {
 	base, token, server string
+	hsToken             string // the homeserver shows it to us
 	store               *Store
 	http                *http.Client
 
@@ -60,12 +61,15 @@ func NewMirror(base, reg, server string, s *Store) (*Mirror, error) {
 		return nil, err
 	}
 	defer f.Close()
-	var token string
+	var token, hsToken string
 	sc := bufio.NewScanner(f)
 	for sc.Scan() {
 		k, v, ok := strings.Cut(strings.TrimSpace(sc.Text()), ":")
 		if ok && k == "as_token" {
 			token = strings.TrimSpace(v)
+		}
+		if ok && k == "hs_token" {
+			hsToken = strings.TrimSpace(v)
 		}
 	}
 	if token == "" {
@@ -73,7 +77,7 @@ func NewMirror(base, reg, server string, s *Store) (*Mirror, error) {
 	}
 	return &Mirror{
 		base: strings.TrimRight(base, "/"), token: token,
-		server: server, store: s,
+		hsToken: hsToken, server: server, store: s,
 		http:   &http.Client{Timeout: 20 * time.Second},
 		queues: map[string]chan Entry{},
 		rooms:  map[string]string{},

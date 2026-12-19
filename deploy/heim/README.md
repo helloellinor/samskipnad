@@ -1,0 +1,206 @@
+# Samskipnad's homeserver on heim
+
+Samskipnad has its own Matrix homeserver, apart from the private
+Synapse in `~/matrix`. Both it and the web app live at one address:
+
+    https://samskipnad.tail3b07b9.ts.net
+
+- `/` is Samskipnad (the web app). Passkeys belong to this host name.
+- `/_matrix` and `/.well-known/matrix` are Zendrite, for Matrix
+  clients and for other homeservers (federation).
+- Matrix IDs end in `:samskipnad.tail3b07b9.ts.net`. That name is
+  permanent: changing it means a new, empty server.
+
+The address is a second Tailscale node on heim, called `samskipnad`,
+with its own Funnel on port 443. It does not touch the `matrix` node
+or its ports (443 Gehør, 8443 Kjernekraft, 10000 the old copy).
+
+## What runs where
+
+All on heim, as the normal user (no root, no Docker), in tmux:
+
+| tmux           | what                              | port      |
+|----------------|-----------------------------------|-----------|
+| `sk-tailscale` | `tailscaled`, node `samskipnad`   | (Funnel)  |
+| `sk-zendrite`  | Zendrite v4.0.0, SQLite           | 8103      |
+| `sk-nett`      | Samskipnad, mirroring to Zendrite | 8104      |
+
+Folders, under `~/utplassering/samskipnad/`:
+
+- `heimtenar/bin/`: `zendrite`, `create-account`, `generate-keys`,
+  `generate-config`, and a copy of `tailscale` and `tailscaled`.
+- `heimtenar/zendrite.yaml`: made from `zendrite.yaml.tmpl` here.
+  Holds the registration secret.
+- `heimtenar/matrix_key.pem`: the server's signing key. Back it up.
+  Lose it and other servers stop trusting this one.
+- `heimtenar/appservices/samskipnad.yaml`: made from
+  `samskipnad-appservice.yaml.tmpl`. Holds `as_token` and
+  `hs_token`. Zendrite and Samskipnad both read it.
+- `heimtenar/data/`: Zendrite's SQLite files, media and its own
+  log (`data/log*`). `heimtenar/zendrite.logg` is its console.
+- `heimtenar/tailscale/`: the node's state and `tailscaled.logg`.
+- `heimtenar/oppsett/`: a copy of this folder.
+- `nett/`: the web app: `samskipnad`, the log `grupper.jsonl` with
+  its `.key`, `.passkeys.json` and `.files/`, and `samskipnad.logg`.
+  It borrows the stylesheet from `../stil`.
+
+`~/vakt.sh` (cron, every five minutes) has one block for all of it,
+`samskipnad-heimtenar`; `vakt-block.sh` here is a copy. It asks each
+part "do you answer?" and starts the ones that don't. It also puts
+the Funnel back when the node is logged in but the address does not
+answer. Tilstand on heim has a light for Zendrite, the app and the
+public address.
+
+Zendrite sends what happens in Samskipnad's rooms to the app at
+`http://127.0.0.1:8104/_matrix/app/v1/...`. The app only says "got
+it" for now: the copy goes one way, from the log to Matrix.
+
+## Restart
+
+One part:
+
+    ssh heim
+    tmux kill-session -t =sk-zendrite     # or =sk-nett, =sk-tailscale
+    ~/vakt.sh | tail -6
+
+The `=` matters: without it tmux may match another session by its
+first letters. Restarting `sk-tailscale` keeps the login and the
+Funnel; they are stored in `heimtenar/tailscale/`.
+
+Start Zendrite before the app when both are down: the app replays its
+whole log into Matrix when it starts. `vakt.sh` does them in that
+order.
+
+## Ship a new Samskipnad
+
+On the Mac, in this repo:
+
+    GOOS=linux GOARCH=amd64 CGO_ENABLED=0 \
+      go build -o /tmp/samskipnad-linux ./cmd/samskipnad
+    rsync -az /tmp/samskipnad-linux \
+      heim:utplassering/samskipnad/nett/samskipnad
+    ssh heim 'tmux kill-session -t =sk-nett; ~/vakt.sh | tail -6'
+
+## Upgrade Zendrite
+
+The version in use is v4.0.0 (commit 18a4bf6). Upgrades change the
+database and cannot be undone, so copy it first.
+
+1. On the Mac, build the new tag:
+
+       git clone https://codefloe.com/pat-s/zendrite /tmp/zendrite
+       cd /tmp/zendrite && git checkout vX.Y.Z
+       CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
+         -o /tmp/zendrite-linux/ ./cmd/zendrite ./cmd/create-account \
+         ./cmd/generate-keys ./cmd/generate-config
+
+   `CGO_ENABLED=0` picks the pure-Go SQLite, so the binary runs on
+   heim as it is.
+
+2. On heim, stop it and keep a copy of the data:
+
+       cd ~/utplassering/samskipnad/heimtenar
+       tmux kill-session -t =sk-zendrite
+       cp -a data "data.foer-$(date +%F)"
+       cp -a bin "bin.foer-$(date +%F)"
+
+3. Copy the new binaries over and start it:
+
+       rsync -az /tmp/zendrite-linux/ \
+         heim:utplassering/samskipnad/heimtenar/bin/
+       ssh heim '~/vakt.sh | tail -6'
+
+4. Check `curl -s http://127.0.0.1:8103/_matrix/client/versions`
+   on heim, and the federation tester (below). Write the new version
+   in this file.
+
+To go back: stop it, put `bin.foer-…` and `data.foer-…` back.
+
+## First install (steps 1–4 done 2026-12-19)
+
+1. Build Zendrite (step 1 above) and Samskipnad (see "Ship").
+2. Copy them and this folder to heim:
+
+       ssh heim 'mkdir -p ~/utplassering/samskipnad/heimtenar/bin \
+         ~/utplassering/samskipnad/nett'
+       rsync -az /tmp/zendrite-linux/ \
+         heim:utplassering/samskipnad/heimtenar/bin/
+       rsync -az deploy/heim/ \
+         heim:utplassering/samskipnad/heimtenar/oppsett/
+       rsync -az /tmp/samskipnad-linux \
+         heim:utplassering/samskipnad/nett/samskipnad
+
+3. On heim:
+
+       cd ~/utplassering/samskipnad/heimtenar
+       cp ~/matrix/bin/tailscale ~/matrix/bin/tailscaled bin/
+       bash oppsett/install.sh
+
+   It makes the signing key, the secrets and both config files. It
+   never overwrites one that exists.
+
+4. Add `vakt-block.sh` to the end of `~/vakt.sh`: copy the file
+   aside, append, run `bash -n` on the copy, then move it in place.
+5. Log the node in to Tailscale, once. Run `~/vakt.sh | tail -2` on
+   heim; the last line has a `https://login.tailscale.com/...` link
+   while the node is not logged in. Open it in a browser signed in
+   to the tailnet's Tailscale account and press Connect. Within five
+   minutes `vakt.sh` sets up the Funnel.
+
+## Accounts
+
+Sign-up is closed. Members are made by Samskipnad itself (`demo_…`
+users). A person account, on heim:
+
+    cd ~/utplassering/samskipnad/heimtenar
+    bin/create-account -config zendrite.yaml \
+      -url http://127.0.0.1:8103 -username NAME
+
+It asks for the password. There is a test account `proeve`; its
+password is in `heimtenar/proevekonto.pass` on heim.
+
+To use it: open https://app.element.io, choose "Edit" next to the
+homeserver, type `samskipnad.tail3b07b9.ts.net`, and sign in.
+
+On a machine in the tailnet (the Mac, heim), the name resolves to a
+100.x tailnet address, and Chrome refuses to let app.element.io reach
+it ("local address space"); Element then says the server is not
+valid. Allow "local network access" for app.element.io when Chrome
+asks, or use the Element app. Everyone outside the tailnet gets the
+public Funnel address and never meets this.
+
+## Check it
+
+- https://federationtester.matrix.org/#samskipnad.tail3b07b9.ts.net
+  should say "Federation OK".
+- https://samskipnad.tail3b07b9.ts.net/.well-known/matrix/server
+  answers `{"m.server":"samskipnad.tail3b07b9.ts.net:443"}`.
+- On heim, Zendrite asks the app if it is there:
+
+      AS=$(grep ^as_token: appservices/samskipnad.yaml | cut -d' ' -f2)
+      curl -s -X POST -H "Authorization: Bearer $AS" \
+        -H 'Content-Type: application/json' -d '{}' \
+        http://127.0.0.1:8103/_matrix/client/v1/appservice/samskipnad/ping
+
+  `{"duration_ms":…}` means both ways work.
+
+## Moving from the old address
+
+The old copy still runs at https://matrix.tail3b07b9.ts.net:10000
+(tmux `samskipnad`, `~/utplassering/samskipnad/grupper.jsonl`). The
+new one started from a copy of that log on 2026-12-19; anything
+written on the old one after that is not in the new one. Passkeys
+were not copied: they belong to the old host name, so everyone makes
+a new one at the new address.
+
+To move for good: stop the old one, copy `grupper.jsonl`, its `.key`
+and `.files/` into `nett/` again (the app replays it into Matrix on
+start), restart `sk-nett`, and then remove the old block from
+`~/vakt.sh` and the Funnel on port 10000.
+
+## Backups
+
+`heimtenar/matrix_key.pem`, `heimtenar/appservices/`,
+`heimtenar/zendrite.yaml`, `heimtenar/data/` and `nett/` (the log
+and its key). Copy the SQLite files while Zendrite is stopped, or
+with `sqlite3 … .backup`.
