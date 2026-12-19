@@ -24,7 +24,7 @@ func TestRecoveryCodes(t *testing.T) {
 	st.app.sec.file = dir + "/secrets.json"
 	phone := st.visitor("ola") // the phone that will be lost
 
-	res, body := phone.post("/you/codes",
+	res, body := phone.post("/you/recovery-codes",
 		url.Values{"csrf": {phone.token()}})
 	codes := codeOnPage.FindAllStringSubmatch(body, -1)
 	if res.StatusCode != 200 || len(codes) != codesAtOnce {
@@ -88,7 +88,8 @@ func TestRecoveryCodes(t *testing.T) {
 		t.Error("a made-up code worked")
 	}
 	// New codes, and the rest of the old ones die.
-	laptop.post("/you/codes", url.Values{"csrf": {laptop.token()}})
+	laptop.post("/you/recovery-codes",
+		url.Values{"csrf": {laptop.token()}})
 	if !refused(codes[1][1]) {
 		t.Error("an old code still works after new ones were made")
 	}

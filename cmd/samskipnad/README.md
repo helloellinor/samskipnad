@@ -85,10 +85,12 @@ the readable group addresses in "Not done".
   URL" wants https). One for each
   person (on `/you`: everything they and their children are on) and
   one for each group (on the group page, for its members: all its
-  events, private ones too). "New link" makes another and kills the
-  old; for a group, only an organizer can. `/calendar.ics?who=` is
+  events, private ones too). "New link" (`POST /you/ical`,
+  `/g/{gid}/ical`) makes another and kills the old; for a group,
+  only an organizer can. `/calendar.ics?who=` is
   left for `-dev` only.
-- **Recovery codes** (`recover.go`). On `/you`, "Make codes" shows
+- **Recovery codes** (`recover.go`). On `/you`, "Make codes"
+  (`POST /you/recovery-codes`) shows
   eight codes once (`Cache-Control: no-store`); making new ones kills
   the old. The recovery page takes one: each works once, any case,
   with or without dashes, thirty tries a minute. It has a name in

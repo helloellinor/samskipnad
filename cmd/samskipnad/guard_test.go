@@ -134,7 +134,7 @@ func TestGuardWantsToken(t *testing.T) {
 	}
 	routes := []string{"/answer", "/create", "/new", "/signout",
 		"/where/camp", "/papers/camp", "/ask/camp", "/reply/camp",
-		"/join/x", "/you/feed", "/you/codes", "/g/g12/feed",
+		"/join/x", "/you/ical", "/you/recovery-codes", "/g/g12/ical",
 		"/account-recovery", "/gjenoppretting", "/passkey/challenge",
 		"/passkey/new", "/passkey/signin"}
 	for _, path := range routes {
@@ -156,6 +156,20 @@ func TestGuardWantsToken(t *testing.T) {
 	res, _ = kari.post("/passkey/challenge", nil, tokenHeader, kariTok)
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("challenge with the header: %d", res.StatusCode)
+	}
+}
+
+// The working names from before the user chose are gone: a post to
+// them, token and all, finds nothing.
+func TestOldRouteNamesGone(t *testing.T) {
+	st := newSite(t)
+	kari := st.visitor("kari")
+	for _, p := range []string{"/you/feed", "/g/g12/feed", "/you/codes",
+		"/recover"} {
+		res, _ := kari.post(p, url.Values{"csrf": {kari.token()}})
+		if res.StatusCode != http.StatusNotFound {
+			t.Errorf("%s: %d", p, res.StatusCode)
+		}
 	}
 }
 
@@ -271,7 +285,8 @@ func TestEveryFormHasToken(t *testing.T) {
 	}
 	// The codes page, drawn as the answer to a post.
 	tok := kari.token()
-	_, body := kari.post("/you/codes", url.Values{"csrf": {tok}})
+	_, body := kari.post("/you/recovery-codes",
+		url.Values{"csrf": {tok}})
 	if !strings.Contains(body, tok) {
 		t.Error("the codes page has no token")
 	}

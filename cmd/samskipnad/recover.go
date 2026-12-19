@@ -7,7 +7,7 @@ package main
 // signs the person in on this browser and out on every other, so a
 // lost phone's cookie stops working too.
 //
-//	POST /you/codes          a new set of codes, shown once; old die
+//	POST /you/recovery-codes a new set of codes, shown once; old die
 //	GET  /account-recovery   the form for a code
 //	POST /account-recovery   a code: signed in, everywhere else out
 //	     /gjenoppretting     the same page under its Norwegian name
@@ -33,7 +33,7 @@ var recoveries = []recovery{
 }
 
 func (a *App) recoverRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("POST /you/codes", a.newCodes)
+	mux.HandleFunc("POST /you/recovery-codes", a.newCodes)
 	for _, p := range recoveries {
 		mux.HandleFunc("GET "+p.path, func(w W, r R) {
 			a.recoverForm(w, r, p)
