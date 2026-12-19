@@ -1,0 +1,431 @@
+# The protocol
+
+This began as a sketch on 2026-12-18 (in `demos/protocol`) and
+became Samskipnad on 2026-12-19. Three groups with little in common,
+kept as one log of changes:
+
+| Group | How its events are joined | Size |
+|---|---|---|
+| Children's football team | everyone is asked; parents answer | 4 + parents |
+| Yoga studio | members book a place in a class | 150 members |
+| Language society | anyone may drop in on the weekly café | 4 + visitors |
+
+The same log is read out as iCalendar, ActivityPub and Matrix. The web
+page is one more reader of it, with no special rights.
+
+The questions it tries to answer: can a group leave Spond (or a
+studio system) without asking everyone to install a new app, without
+anyone owning the group's data, and without the design assuming the
+group is a sports team?
+
+## Run it
+
+    go run ./cmd/samskipnad -dev -addr localhost:8101
+    go run ./cmd/samskipnad -dev -log /tmp/groups.jsonl
+
+Standard library only. Without `-log` it lives in memory and starts
+from the seed each time. Open it at `localhost`, since passkeys refuse
+a bare IP address.
+
+`-dev` turns on the developer page and the shortcuts below (be
+anyone, read the whole log). Leave it off on any server others can
+reach. `-origin` is the address people use, e.g.
+`https://example.org`; passkeys belong to its host name.
+
+### On Heim
+
+Live at https://matrix.tail3b07b9.ts.net:10000/ since 2026-12-19:
+Tailscale Funnel on its last free public port (10000) in front of
+`127.0.0.1:18110` on heim. On heim everything is in
+`~/utplassering/samskipnad/`: the binary `samskipnad`, the log
+`grupper.jsonl` with its `.key` and `.passkeys.json`, the log file
+`samskipnad.logg`, and `stil/static`, a copy of kjernekraft's
+`static`, so the studio's own deploy can change without changing
+this. tmux session `samskipnad`. `~/vakt.sh` restarts it and the
+Funnel, and Tilstand on heim has a light for each.
+
+To ship a new version:
+
+    GOOS=linux GOARCH=amd64 CGO_ENABLED=0 \
+      go build -o /tmp/samskipnad-linux ./cmd/samskipnad
+    rsync -az /tmp/samskipnad-linux heim:utplassering/samskipnad/samskipnad
+    ssh heim 'tmux kill-session -t samskipnad; ~/vakt.sh | tail -1'
+
+and for a new look, `rsync -az --delete ~/kjernekraft/static/{css,js,fonts,img}
+heim:utplassering/samskipnad/stil/static/`.
+
+### Passkeys
+
+`passkey.go` and `passkey.js`, cut down from Gehør's
+(`gehoer/cmd/server`, `gehoer/web/account.js`). Nobody is remembered
+until they ask to be: the cookie is set when you make a passkey
+(joining or starting a group) or sign in with one, and at no other
+time. The keychain on the phone or computer keeps the passkey and
+brings it to the person's other devices. A browser without passkeys
+still gets in, by cookie alone, and the week page then offers to
+make one.
+
+The public keys sit beside the log (`<log>.passkeys.json`), never in
+it: the log is copied to Matrix and the fediverse.
+
+**Passkeys and moving.** A passkey belongs to one site name. A group
+that moves from a Pi to the hackerspace keeps its passkeys only if it
+keeps its name, e.g. `maallaget.no` pointed at whichever machine
+holds it. Under someone else's name (`bitraf.no/maallaget`) people
+would make new passkeys after a move. That is one more reason for
+the readable group addresses in "Not done".
+
+### The screens
+
+`product.go` and `product.html`. What a coach, a parent or a studio
+member sees. Every page is built like a kjernekraft page, from
+kjernekraft's parts, on all widths (`-style ~/kjernekraft`, read only:
+the CSS parts and a subset of the scripts are joined per request).
+
+- `/`: your week. A greeting (`h1`) and one briefing sentence ("Next
+  is Training, Sat 19 Dec at 18:00. You have 3 answers to give."),
+  then lists of rows: "Waiting for your answer", "Coming up", "Free
+  places". Your groups in the side column.
+- Picking a row opens kjernekraft's dock along the bottom, drawn by
+  the server. You answer there, with a row of buttons for you and one
+  for each child. Organizers see the count.
+- `/create`, and the group page for whoever runs it: a new event as
+  one sentence, as kjernekraft makes a class: "[Training] on [date]
+  at [18:00] for [an hour] in [the hall], [once]. [Everyone is
+  asked], room for [any] people. Create". Picking "until" as the
+  length shows "[last day] at [time]" (CSS `:has()`), for a camp or
+  a tournament weekend.
+- `/e/{key}`: one event, with its lists as kjernekraft's tabs
+  (`.faner`) and the dock open. Above them: where (name, address,
+  the coordinates to copy, OpenStreetMap and the phone's own map
+  app through `geo:`), the papers, and a form for you and each
+  child. "Add to calendar" gives the event alone as `.ics`. Whoever
+  runs the group changes place, papers and form in the side column
+  and reads the answers there (`eventpage.go`).
+- `/groups` and `/g/{gid}`: your groups; the invite link as a note,
+  what's coming up, the people (`.folk-liste`)
+- `/` for someone not signed in: what Samskipnad is, the three ways
+  to take part drawn as real rows, "Start a group" as a sentence, and
+  signing in with a passkey
+- `/join/{invite}`: the group's name and who invited you, then a
+  sentence: "I'm [name], and [I take part myself]. Children I answer
+  for: [ ] [ ]. Join with a passkey"
+- `/you`: your passkeys, the children you answer for, signing out
+
+A group's colour is the wing down the left edge of its rows, as a
+kind of class has in kjernekraft (`.slag-*`). Rows are kjernekraft's
+`.timerad` with its clock mark (dagmerke). `merkeform.go` is a copy
+of kjernekraft's, and the mark's templates are copied into
+`product.html`; change them there first.
+
+HTMX follows kjernekraft's rules. Only the header boosts whole pages,
+since `hx-target` is inherited. A row asks for its dock
+(`hx-get="/dokk/{key}"`). An answer comes back as the dock with
+`HX-Trigger: svar`, and every region that says something about
+answers listens for `svar from:body` and fetches itself again. A new
+event that fails comes back as the sentence with the reason under
+it; one that works moves you to the group with `HX-Location`. No
+`<script>` in the templates. Names people typed carry `lang="no"`,
+so the titles hyphenate long words the way kjernekraft's do.
+
+The header is kjernekraft's without the studio's ring mark; the word
+alone is Samskipnad's.
+
+### Places, papers, forms, long events
+
+A place is three fields on the event: `location` (what people call
+it), `address`, and `coordinates` as a `geo:` URI (RFC 5870). An
+organizer pastes a pin: two numbers, or a link from Google Maps,
+Apple Maps or OpenStreetMap; `place.go` reads the numbers out of it.
+Nothing asks a map service. The pin goes out as iCalendar `GEO` and
+as an ActivityPub `Place` with `latitude` and `longitude`.
+
+A paper is a file kept in `<log>.files/`, named by its sha256, and
+linked from the event as a JSCalendar `link` (`rel: enclosure`;
+iCalendar `ATTACH`, ActivityPub `attachment`). Moving a group is
+copying the log and that folder. Only people who may see the event
+get the file; only PDFs and pictures open in the tab, everything
+else is downloaded, and all of it is served with
+`Content-Security-Policy: sandbox`. Up to 10 MB.
+
+A form is a list of questions on the event, yes-or-no or in words,
+asked "before" or "on the day" (`during`, which opens an hour before
+the start). Answers are a new op, `form.answer`, per occurrence and
+person; a parent answers for a child. They stay on the group's own
+server: the Matrix mirror leaves them out, as it leaves out money.
+
+An event that runs over several days is a longer `duration`. Lists
+show it on every week it touches; the row says "3 days", the clock
+mark is full, and the page says "Fri 25 Dec at 17:00 until Sun 27
+Dec at 15:00".
+
+With `-dev`, the old developer page (pick who you are, see the log)
+is at `/dev`. Two shortcuts for trying things, for a demo only:
+`/dev/signin?as=ola&to=/` and `/dev/phone?p=/` (any page in a
+390 px frame). Signing in is a signed cookie, key in `<log>.key`.
+
+### With a real Matrix server
+
+[Zendrite](https://codefloe.com/pat-s/zendrite) is a Matrix
+homeserver written in Go (a 2026 fork of Element's Dendrite). Built
+from source at v4.0.0, with SQLite and federation off:
+
+    go build -o bin/ ./cmd/zendrite ./cmd/generate-config ./cmd/generate-keys
+    bin/generate-keys --private-key data/matrix_key.pem
+    bin/generate-config -dir ./data -appservices ./appservices > zendrite.yaml
+    bin/zendrite -config zendrite.yaml -http-bind-address 127.0.0.1:8102
+
+`appservices/samskipnad.yaml` registers Samskipnad as an
+*application service*: `url: null`, an `as_token`, and an exclusive
+user namespace `@demo_.*:localhost`. Then:
+
+    go run ./cmd/samskipnad -log /tmp/groups.jsonl \
+      -matrix http://127.0.0.1:8102 \
+      -matrix-registration path/to/appservices/samskipnad.yaml
+
+At start, the whole log is replayed into Matrix. That takes about 25
+seconds for the demo's 221 entries, mostly waiting out the
+homeserver's rate limit. Each step is safe to repeat, so a restart
+just checks everything again. After that, every click is sent within
+a second. The page footer shows how many requests went through and
+any failure.
+
+## One model, no "kind of group"
+
+Nothing in the model knows whether a group is a team, a studio or a
+society. The difference lives in three places, all borrowed from
+existing standards:
+
+- **`joinMode` on each event** (FEP-8a8e's values): `invite` means
+  every member is asked and expected to answer. `restricted` means
+  members book a place. `free` means anyone may come. A group can mix
+  them: the language society has a free café and an invite-only
+  annual meeting.
+- **`recurrenceRules`** (JSCalendar): a weekly class is one event,
+  and an answer names the week it is for (`recurrenceId`).
+- **`guardians` on a person** (Spond's field): who may answer for
+  whom. Only the team uses it, and the others never notice.
+
+A person exists once across all groups. Ola is a football parent and
+a member of the language society; Nora is a football parent and does
+yoga. Each gets one personal calendar covering everything they and
+their children are on.
+
+What a viewer sees follows the join mode as well. At a team event,
+everyone in the group sees the whole roster, which is how Spond
+works. At a booking or a drop-in, members see a count and their own
+place; only organizers see names. A studio member has no business
+knowing who else booked Monday's class.
+
+## What to try
+
+1. **Studio, as Nora.** Monday's Vinyasa is full (20 of 20) with
+   people waiting. Cancel, and the first in line gets the place. The
+   order comes from the log, so every server holding the log agrees
+   on who is next.
+2. **Language society, as Amir (visitor).** He is in no group, but
+   the café is `free`, so he can say he is coming. He cannot see the
+   annual meeting, which is private.
+3. **Team, as Ola.** He answers for Emil and Aksel and nobody else.
+4. **Try to break it.** Kari (the coach) cannot touch the studio.
+   "Maybe" is refused for a booking: you have a mat or you don't.
+   Torleiv cannot book a class without being a studio member.
+5. **`/matrix`**: search for `refused` and `join_rule`.
+6. **Calendars**: `/g/studio/calendar.ics` is the open timetable,
+   with weekly classes as `RRULE`s. `/calendar.ics?who=nora` is
+   Nora's own across all her groups.
+
+## The log
+
+Six operations, all in `model.go`: `person.put`, `group.put`,
+`event.put`, `rsvp`, `payment.request` and `payment.settle`. Every
+entry is checked against the state before it, including on replay, so
+a log from another server is not trusted just because it is a log.
+
+## What maps to what
+
+| Here | iCalendar | ActivityPub | Matrix |
+|---|---|---|---|
+| Group | `X-WR-CALNAME` | `Group` actor | Space |
+| Event | `VEVENT` | `Event` (FEP-8a8e) | own room + state event |
+| Weekly series | `RRULE` | one Event per week | one room |
+| `joinMode` | none | `joinMode` | `join_rules` |
+| RSVP status | `PARTSTAT` | not settled | state event, key = user |
+| Waiting | `TENTATIVE` (lossy) | none | derived from order |
+| Guardian | none | none | none (see below) |
+| Payment | none | none | state event in Space |
+| Privacy | open feed / personal feed | public only | everything |
+
+The join modes map onto Matrix closely. `invite` is the `invite` join
+rule, `free` is `public`, and `restricted` is Matrix's own
+`restricted` rule: "members of this Space may join this room". That
+is a studio class exactly.
+
+The vocabulary is borrowed. Event fields are JSCalendar (RFC 8984).
+RSVP values (`needs-action`, `accepted`, `tentative`, `declined`)
+are JSCalendar's `participationStatus` and iCalendar's `PARTSTAT` at
+once.
+
+## Research, 2026-12-18
+
+**Spond earns on payments.** The app is free; the fee is per payment.
+Third-party reviews give about 2.5% plus a small flat fee in
+Europe and US$1 + 3.29% in the US ([Hiive][hiive],
+[Play2Earn][p2e], [ZUI][zui]). Not checked against Spond's own pages.
+So the thing to replace is the payment path, and a group that settles
+by Vipps or bank transfer to its own account pays nothing to anyone.
+Studio systems charge differently (monthly fees); kjernekraft's
+`BLUEPRINT.md` compares five of them.
+
+**Spond's data has a known shape.** The unofficial client
+[Olen/Spond][olen] (Python, username and password) reads events whose
+`responses` hold `acceptedIds`, `declinedIds`, `unansweredIds`,
+`unconfirmedIds` and `waitinglistIds`; members carry a `guardians`
+list. Its `ical.py` already exports to .ics. An importer in the
+manner of kjernekraft's `yogo/` (read, convert, dry run first) is
+realistic, and `yogo/` itself is the importer for studios.
+
+**ActivityPub events: half a standard.** [FEP-8a8e][fep8a8e] (draft)
+fixes the Event object: `name`, `startTime`, `endTime` required;
+`timezone`, `eventStatus`, `joinMode` (`free`, `restricted`,
+`external`, `none`, `invite`), `Place` or `VirtualLocation`. It
+leaves RSVPs to FEP-1cbd, which I could not find in the FEP
+repository. Implementations disagree: Mobilizon uses `Join`,
+Friendica `Invite` with `Accept`/`Reject`/`TentativeAccept`, and
+ActivityPub gives `TentativeAccept` no side effects
+([Mobilizon #922][mob922]). Conclusion: use ActivityPub for the
+public timetable only; do not put RSVPs through it yet.
+
+**Matrix: calendars are being worked on.** A talk at the Matrix
+Conference 2026 maps JSCalendar onto Matrix state events, with a
+prototype in the Tammy client ([talk][mxcal]). No MSC yet. Custom
+state events with a reverse-domain prefix are allowed today.
+
+**Matrix auth rules decide two questions.** A state event whose
+`state_key` starts with `@` is refused unless the sender is that user
+([room v6 rules][v6]). Good: an RSVP keyed by your own ID can only be
+written by you, enforced by every homeserver. Bad: Ola cannot write
+Emil's. And the key must be exactly the user ID, so `@nora:…/week-3`
+is refused too: one key has to hold all weeks of a series (the
+sketch uses `recurrenceOverrides`, JSCalendar's word, inside it).
+[MSC3757][msc3757] would allow `@user_suffix` keys and let a higher
+power level overwrite them.
+
+**PlatformOcean** ([arXiv 2507.01239][po]): one server per
+community, one client that joins many. That is Spond's shape without
+the company. It leaves out roles and money.
+
+## Open questions
+
+1. **Parents answering for children: solved, tried on Zendrite.**
+   Samskipnad is an application service, which may act as any user in
+   its namespace. It checks the guardian rule itself, then writes
+   Emil's RSVP *as Emil*. Tested by hand against the running server:
+   Ola writing Emil's key is refused
+   (`sender "@demo_ola" is not allowed to modify the state belonging
+   to "@demo_emil"`); the same write as Emil is accepted; Emil cannot
+   overwrite Ola's. In the mirror, every answer a parent gave arrives
+   with the child as sender. The catch: children's accounts must live
+   in Samskipnad's namespace, on the group's own homeserver.
+2. **One key per series** grows with every week, and two devices
+   answering for different weeks at once can overwrite each other.
+   A 12-week class is fine; a year-round one may not be.
+3. **Room per event or one room per group.** Room per event gives each
+   event its own chat and clean RSVP keys. A studio with twelve
+   weekly classes gets twelve rooms (one per series), which is fine;
+   a room per occurrence would not be.
+4. **Who sees whom.** Rosters are hidden by join mode on the page,
+   but in Matrix every room member can read every state event. A
+   studio class room would show all bookings to everyone in it.
+   Bookings may need to go to the organizer only, not into the room.
+5. **The personal calendar feed** has no secret in its URL yet:
+   anyone who guesses `?who=emil` reads Emil's private events.
+6. **Attendance** (came / did not come) is in kjernekraft's model but
+   in none of the three protocols.
+7. **Studio money** (memberships, punch cards) is far richer than a
+   payment request. It stays local, in kjernekraft's ledger; only the
+   booking needs to travel.
+
+## Names to choose together
+
+All names here are placeholders. The ones that end up on the wire:
+
+- the reverse-domain prefix for Matrix event types (now `com.example`)
+- the application service's user and alias namespace (now `demo_`)
+- the six operation names in the log
+- the folder name, and the word for "group" in the interface
+- the screens' routes (`/create`, `/e/`, `/dokk/`, `/groups`, `/g/`,
+  `/join/`, `/answer`, `/dev/…`), the cookie `who`, and the event
+  `svar`. The only classes of our own are `.dokkvem` (a name in front
+  of a row of answers in the dock); the rest are kjernekraft's
+- the list names on an event ("Coming", "No answer", "Booked",
+  "Waiting")
+- the three ways to take part, in the interface: "Everyone is asked",
+  "People book a place", "Anyone can come"
+
+## How the Matrix copy works
+
+`mirror.go`. Each group is a Space; each event (a weekly series
+counts as one) is a room inside it, found again by its alias
+(`#demo_e_<uid>`). Join rules follow `joinMode`: a studio member
+joins the studio's Space first, and Matrix's own `restricted` rule
+then lets them into the class room.
+
+One goroutine per group. A studio's 150 members booking at once do
+not queue behind the football team, and order inside each group is
+kept.
+
+The copy only goes one way so far: the log is the truth and Matrix
+follows it. The next step is the other way, so that a change made in
+any Matrix client comes back into the log. That is what makes Matrix
+the place the group actually lives, and what makes moving a group
+between servers a matter of Matrix's own replication.
+
+## Not done
+
+Nothing goes to the fediverse: no HTTP signatures, no inbox. Matrix
+is one-way (above). Cancelling a booking does not leave the room.
+
+The screens: a passkey lost with every device it was on is the end of
+that account. Gehør's written-down code would bring them back; it
+isn't copied over yet. Passkeys have only been tested with a software key in
+`passkey_test.go`, not yet with a real phone. No CSRF tokens. No QR code for the
+link. English only, with no translation keys. A visitor to an open
+event (Amir and the café) has no screen yet; they only reach it
+through the open calendar. The dock's height is a guess in CSS where
+kjernekraft measures it; with three children it can cover the last
+row on a phone. Group settings are not built. Invite links are
+random; an address like `bitraf.no/maallaget` is the next step.
+
+Places, papers and forms: two organizers changing one event at the
+same moment can lose one change (each puts the whole event). A file
+taken off an event stays in the folder. A form has no choice lists
+and no file answers (a signed consent form comes back as a yes). No
+map is drawn on the page; the links open one.
+
+## Matrix homeservers in Go (2026-12-18)
+
+No Python in Samskipnad, so no Synapse.
+
+- **Dendrite** (Element): maintenance mode, security fixes only.
+  ([repo](https://github.com/element-hq/dendrite))
+- **Zendrite**: a Dendrite fork from February 2026, active, v4.0.0
+  on 2026-12-13. Used here.
+  ([repo](https://codefloe.com/pat-s/zendrite))
+- **Venator**: written from scratch on mautrix-go; alpha, no
+  federation when last documented.
+  ([docs](https://matrix-venator.codeberg.page/venator/))
+
+Because Samskipnad only talks to the homeserver through the standard
+client-server API, any of them can replace another.
+
+[hiive]: https://www.hiive.club/reviews/spond
+[p2e]: https://play2earnsports.com/stories/80/is-spond-free-for-clubs
+[zui]: https://www.zuitechnology.com/en/compare/free-sports-club-software-real-cost
+[olen]: https://github.com/Olen/Spond
+[fep8a8e]: https://fediverse.codeberg.page/fep/fep/8a8e/
+[mob922]: https://framagit.org/framasoft/mobilizon/-/issues/922
+[mxcal]: https://cfp.2026.matrix.org/matrix-conference-2026/talk/WWLM98/
+[v6]: https://spec.matrix.org/v1.18/rooms/v6/
+[msc3757]: https://github.com/matrix-org/matrix-spec-proposals/pull/3757
+[po]: https://arxiv.org/abs/2507.01239

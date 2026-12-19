@@ -1,0 +1,142 @@
+package main
+
+// The passkey round trip, with a software key in the browser's place:
+// make one, sign in with it, and see the refusals.
+
+import (
+	"bytes"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+const testOrigin = "https://samskipnad.example"
+
+type fakeBrowser struct {
+	t      *testing.T
+	srv    *httptest.Server
+	key    *ecdsa.PrivateKey
+	cookie *http.Cookie
+}
+
+func newTestApp(t *testing.T) *fakeBrowser {
+	ses, _ := newSessions("")
+	ses.Secure = true // as main sets it for an https:// -origin
+	pk, _ := newPasskeys("", testOrigin)
+	app := &App{s: NewStore(), ses: ses, pk: pk}
+	mux := http.NewServeMux()
+	app.routes(mux)
+	app.passkeyRoutes(mux)
+	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	return &fakeBrowser{t: t, srv: httptest.NewServer(mux), key: key}
+}
+
+var enc = base64.RawURLEncoding.EncodeToString
+
+func (b *fakeBrowser) post(path string, body any) *http.Response {
+	j, _ := json.Marshal(body)
+	req, _ := http.NewRequest("POST", b.srv.URL+path, bytes.NewReader(j))
+	if b.cookie != nil {
+		req.AddCookie(b.cookie)
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	for _, c := range res.Cookies() {
+		if c.Name == cookieName {
+			b.cookie = c
+		}
+	}
+	return res
+}
+
+func (b *fakeBrowser) challenge() (c, user, rp string) {
+	var out map[string]string
+	json.NewDecoder(b.post("/passkey/challenge", nil).Body).Decode(&out)
+	return out["challenge"], out["user"], out["rp"]
+}
+
+func clientData(kind, challenge, origin string) []byte {
+	j, _ := json.Marshal(map[string]string{
+		"type": kind, "challenge": challenge, "origin": origin})
+	return j
+}
+
+// assertion is what navigator.credentials.get hands back.
+func (b *fakeBrowser) assertion(user, origin string) map[string]string {
+	c, _, rp := b.challenge()
+	cd := clientData("webauthn.get", c, origin)
+	rpHash := sha256.Sum256([]byte(rp))
+	ad := append(rpHash[:], 0x05, 0, 0, 0, 0) // user present, verified
+	cdHash := sha256.Sum256(cd)
+	digest := sha256.Sum256(append(append([]byte{}, ad...), cdHash[:]...))
+	sig, _ := ecdsa.SignASN1(rand.Reader, b.key, digest[:])
+	return map[string]string{"id": "cred-1", "user": user,
+		"clientDataJSON": enc(cd), "authenticatorData": enc(ad),
+		"signature": enc(sig)}
+}
+
+func TestPasskeyRoundTrip(t *testing.T) {
+	b := newTestApp(t)
+	defer b.srv.Close()
+
+	// Nothing is set before a passkey is made.
+	c, user, rp := b.challenge()
+	if b.cookie != nil {
+		t.Fatal("a cookie before any passkey")
+	}
+	if rp != "samskipnad.example" {
+		t.Fatalf("rp = %q", rp)
+	}
+	spki, _ := x509.MarshalPKIXPublicKey(&b.key.PublicKey)
+	made := map[string]any{"name": "Per", "user": user, "id": "cred-1",
+		"key": enc(spki), "alg": -7, "clientDataJSON": enc(
+			clientData("webauthn.create", c, testOrigin))}
+	if res := b.post("/passkey/new", made); res.StatusCode != 204 {
+		t.Fatalf("new: %d", res.StatusCode)
+	}
+	if b.cookie == nil || !b.cookie.Secure {
+		t.Fatal("no secure cookie after the passkey was made")
+	}
+
+	// The same challenge again is refused.
+	if res := b.post("/passkey/new", made); res.StatusCode == 204 {
+		t.Fatal("a challenge was used twice")
+	}
+
+	// Another browser signs in with it.
+	b.cookie = nil
+	sign := b.assertion(user, testOrigin)
+	if res := b.post("/passkey/signin", sign); res.StatusCode != 204 {
+		t.Fatalf("signin: %d", res.StatusCode)
+	}
+	if b.cookie == nil || !strings.HasPrefix(b.cookie.Value, user+".") {
+		t.Fatal("signin gave no cookie for the person")
+	}
+
+	// Replayed, or signed for another site, or for someone else.
+	b.cookie = nil
+	if res := b.post("/passkey/signin", sign); res.StatusCode != 401 {
+		t.Fatalf("replay: %d", res.StatusCode)
+	}
+	bad := b.assertion(user, "https://evil.example")
+	if res := b.post("/passkey/signin", bad); res.StatusCode != 401 {
+		t.Fatalf("other origin: %d", res.StatusCode)
+	}
+	other := b.assertion("p0000000000", testOrigin)
+	if res := b.post("/passkey/signin", other); res.StatusCode != 401 {
+		t.Fatalf("someone else: %d", res.StatusCode)
+	}
+	if b.cookie != nil {
+		t.Fatal("a refusal set a cookie")
+	}
+}
