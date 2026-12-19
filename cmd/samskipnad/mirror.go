@@ -1124,7 +1124,10 @@ func (m *Mirror) join(room, inviter, who string) error {
 			m.mu.Unlock()
 			return nil
 		}
-		if err != nil {
+		// Any other no (invited already, by a try that the
+		// homeserver went away in the middle of): the join
+		// decides.
+		if err != nil && !refused(err) {
 			return err
 		}
 	}

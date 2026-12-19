@@ -60,7 +60,8 @@ func copyTo(t *testing.T, g *gate, hs *fakeHS, up func()) *Mirror {
 }
 
 // what sums up a homeserver: rooms by alias, messages, state, and
-// invites asked for.
+// who was invited where. An entry tried again may ask an invite
+// twice, which changes nothing, so invites count once.
 func (f *fakeHS) what() [4]int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -68,7 +69,11 @@ func (f *fakeHS) what() [4]int {
 	for _, tl := range f.rooms {
 		msgs += len(tl)
 	}
-	return [4]int{len(f.aliases), msgs, len(f.state), len(f.invites)}
+	invited := map[string]bool{}
+	for _, k := range f.invites {
+		invited[k] = true
+	}
+	return [4]int{len(f.aliases), msgs, len(f.state), len(invited)}
 }
 
 // The registration heim's install.sh writes gives Samskipnad the
