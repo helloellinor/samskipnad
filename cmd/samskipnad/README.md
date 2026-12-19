@@ -1,11 +1,12 @@
-# Protocol sketch
+# The protocol
 
-A sketch from 2026-12-18. Three groups with little in common, kept as
-one log of changes:
+This began as a sketch on 2026-12-18 (in `demos/protocol`) and
+became Samskipnad on 2026-12-19. Three groups with little in common,
+kept as one log of changes:
 
 | Group | How its events are joined | Size |
 |---|---|---|
-| Children's football team | everyone is asked; parents answer for kids | 4 + parents |
+| Children's football team | everyone is asked; parents answer | 4 + parents |
 | Yoga studio | members book a place in a class | 150 members |
 | Language society | anyone may drop in on the weekly café | 4 + visitors |
 
@@ -19,8 +20,8 @@ group is a sports team?
 
 ## Run it
 
-    go run ./demos/protocol -dev -addr localhost:8101
-    go run ./demos/protocol -dev -log /tmp/groups.jsonl
+    go run ./cmd/samskipnad -dev -addr localhost:8101
+    go run ./cmd/samskipnad -dev -log /tmp/groups.jsonl
 
 Standard library only. Without `-log` it lives in memory and starts
 from the seed each time. Open it at `localhost`, since passkeys refuse
@@ -45,7 +46,8 @@ Funnel, and Tilstand on heim has a light for each.
 
 To ship a new version:
 
-    GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o /tmp/samskipnad-linux ./demos/protocol
+    GOOS=linux GOARCH=amd64 CGO_ENABLED=0 \
+      go build -o /tmp/samskipnad-linux ./cmd/samskipnad
     rsync -az /tmp/samskipnad-linux heim:utplassering/samskipnad/samskipnad
     ssh heim 'tmux kill-session -t samskipnad; ~/vakt.sh | tail -1'
 
@@ -177,7 +179,7 @@ from source at v4.0.0, with SQLite and federation off:
 *application service*: `url: null`, an `as_token`, and an exclusive
 user namespace `@demo_.*:localhost`. Then:
 
-    go run ./demos/protocol -log /tmp/groups.jsonl \
+    go run ./cmd/samskipnad -log /tmp/groups.jsonl \
       -matrix http://127.0.0.1:8102 \
       -matrix-registration path/to/appservices/samskipnad.yaml
 

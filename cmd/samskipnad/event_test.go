@@ -213,7 +213,8 @@ func TestEventPage(t *testing.T) {
 	// A pin, pasted as a Google Maps link.
 	body := form("kari", "/where/camp", url.Values{
 		"location": {"Example Leirskole"},
-		"pin":      {"https://www.google.com/maps/@59.9139,10.7522,17z"}})
+		"pin": {"https://www.google.com/maps/" +
+			"@59.9139,10.7522,17z"}})
 	if !strings.Contains(body, "geo:59.9139,10.7522") {
 		t.Error("no map-app link after the pin")
 	}

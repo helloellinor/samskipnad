@@ -1,10 +1,10 @@
-// Command protocol is a sketch: several kinds of group (a children's
-// team, a large yoga studio, a language society) kept as one log, and
-// the same log read out as iCalendar, ActivityPub and Matrix. The web
-// page is just one more reader.
+// Command samskipnad keeps several kinds of group (a children's
+// team, a large yoga studio, a language society) as one log, and
+// reads the same log out as iCalendar, ActivityPub and Matrix. The
+// web page is just one more reader.
 //
-//	go run ./demos/protocol -addr 127.0.0.1:8101
-//	go run ./demos/protocol -log /tmp/groups.jsonl   # keeps the log
+//	go run ./cmd/samskipnad -addr 127.0.0.1:8101
+//	go run ./cmd/samskipnad -log /tmp/groups.jsonl   # keeps the log
 //
 // Standard library only. See README.md beside this file.
 package main

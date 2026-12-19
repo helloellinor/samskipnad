@@ -1,0 +1,35 @@
+# Builds Samskipnad and runs its tests. Standard library only, so
+# nothing to install but Go.
+
+name: Go
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Go
+      uses: actions/setup-go@v5
+      with:
+        go-version-file: go.mod
+
+    - name: Build
+      run: go build ./...
+
+    - name: Vet
+      run: go vet ./...
+
+    # also holds Go lines to 80 columns (cmd/samskipnad/width_test.go)
+    - name: Test
+      run: go test ./...
+
+    - name: Formatted by gofmt
+      run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }

@@ -159,12 +159,14 @@ func byggIndeks() ([]Tick, []Numeral) {
 		ux, uy := onDialTrack(g, 0)
 		if h%3 == 0 {
 			tx, ty := onDialTrack(g, 1.4)
+			text := map[int]string{0: "12", 3: "3", 9: "9"}[h]
 			n = append(n, Numeral{X: tx, Y: ty + 2.4,
-				Text: map[int]string{0: "12", 3: "3", 9: "9"}[h]})
+				Text: text})
 			continue
 		}
 		ix, iy := onDialTrack(g, 2.6)
-		t = append(t, Tick{X1: ux, Y1: uy, X2: ix, Y2: iy, Quarter: false})
+		t = append(t, Tick{X1: ux, Y1: uy, X2: ix, Y2: iy,
+			Quarter: false})
 	}
 	return t, n
 }
@@ -208,13 +210,15 @@ type Mark struct {
 	// lina. Ident gjer id-ane eintydige.
 	Ident         string
 	Width, Height float64
-	Silhouette    template.HTMLAttr // umrisset: kant, ring og flate deler han
-	DayX, DayY    float64
-	// The glass. The sun is at 34 % 22 % of the body, like everything round
-	// in the house (--sol). The numbers are reckoned in the mark's *own*
-	// space, not as a percentage of the bounding box: a box taller than it is
-	// wide stretches an objectBoundingBox gradient into an oval, and the
-	// reflection becomes a smear rather than a point of light.
+	// umrisset: kant, ring og flate deler han
+	Silhouette template.HTMLAttr
+	DayX, DayY float64
+	// The glass. The sun is at 34 % 22 % of the body, like everything
+	// round in the house (--sol). The numbers are reckoned in the
+	// mark's *own* space, not as a percentage of the bounding box: a
+	// box taller than it is wide stretches an objectBoundingBox
+	// gradient into an oval, and the reflection becomes a smear
+	// rather than a point of light.
 	GlasX, GlasY float64
 	GlasR        float64
 	Ticks        []Tick
@@ -248,8 +252,10 @@ func boxPath(x, y, b, h, r float64) string {
 	if r < 0.4 {
 		r = 0.4
 	}
-	return fmt.Sprintf("M%.2f,%.2f H%.2f A%.2f,%.2f 0 0 1 %.2f,%.2f V%.2f "+
-		"A%.2f,%.2f 0 0 1 %.2f,%.2f H%.2f A%.2f,%.2f 0 0 1 %.2f,%.2f V%.2f "+
+	return fmt.Sprintf("M%.2f,%.2f H%.2f "+
+		"A%.2f,%.2f 0 0 1 %.2f,%.2f V%.2f "+
+		"A%.2f,%.2f 0 0 1 %.2f,%.2f H%.2f "+
+		"A%.2f,%.2f 0 0 1 %.2f,%.2f V%.2f "+
 		"A%.2f,%.2f 0 0 1 %.2f,%.2f Z",
 		x+r, y, x+b-r, r, r, x+b, y+r, y+h-r,
 		r, r, x+b-r, y+h, x+r, r, r, x, y+h-r, y+r,
@@ -288,9 +294,9 @@ func dayTabPath() string {
 // corners empty.
 //
 // It was a superellipse (|dx|⁶+|dy|⁶). That is *nearly* square —
-// diagonally it reaches 1.26 of what it reaches straight out, where a square reaches
-// 1.41 — and turning the exponent moved the indices by a couple of per
-// cent.
+// diagonally it reaches 1.26 of what it reaches straight out, where a
+// square reaches 1.41 — and turning the exponent moved the indices by
+// a couple of per cent.
 //
 // `inn` is a distance *along the ray*, not a smaller track. Scaling the
 // track instead would make the indices different lengths around the dial,
@@ -355,7 +361,8 @@ func slicePath(frå, til, r, cx, cy float64) string {
 	if sveip > 180 {
 		stor = 1
 	}
-	return fmt.Sprintf("M%.2f,%.2f L%.2f,%.2f A%.2f,%.2f 0 %d,1 %.2f,%.2f Z",
+	return fmt.Sprintf("M%.2f,%.2f L%.2f,%.2f "+
+		"A%.2f,%.2f 0 %d,1 %.2f,%.2f Z",
 		cx, cy, x1, y1, r, r, stor, x2, y2)
 }
 
@@ -393,9 +400,10 @@ func NewMark(ident string, start, slutt time.Time, teke, plassar int) Mark {
 		att = 0
 	}
 	m := Mark{
-		Ident:   ident,
-		ViewBox: fmt.Sprintf("%.2f 0 %.2f %.2f", MarkLeft, MarkWidth, MarkHeight),
-		Width:   MarkWidth, Height: MarkHeight,
+		Ident: ident,
+		ViewBox: fmt.Sprintf("%.2f 0 %.2f %.2f",
+			MarkLeft, MarkWidth, MarkHeight),
+		Width: MarkWidth, Height: MarkHeight,
 		Silhouette:  template.HTMLAttr(silhouette()),
 		DayTab:      template.HTMLAttr(dayTabPath()),
 		GlasX:       KroppX + 0.34*KroppB,
@@ -411,20 +419,22 @@ func NewMark(ident string, start, slutt time.Time, teke, plassar int) Mark {
 		MinuteAngle: minuteAngle(start),
 		// The end hand hangs off the *hour* hand, not the minute hand.
 		//
-		// It hung off the minute hand while the slice measured itself on the hour
-		// scale — two scales in one figure. A sixty-minute class then swept thirty
-		// degrees out from a pointer that itself moves six degrees per minute, and
-		// the picture answered neither "what time is it" nor "how long is the
-		// class".
+		// It hung off the minute hand while the slice measured
+		// itself on the hour scale — two scales in one figure. A
+		// sixty-minute class then swept thirty degrees out from a
+		// pointer that itself moves six degrees per minute, and the
+		// picture answered neither "what time is it" nor "how long
+		// is the class".
 		//
-		// On the hour scale both are true at once: the hour hand stands where the
-		// class begins, the end hand where it is over, and the slice between them
-		// *is* the class.
+		// On the hour scale both are true at once: the hour hand
+		// stands where the class begins, the end hand where it is
+		// over, and the slice between them *is* the class.
 		EndAngle: hourAngle(start) + durationFraction(start, slutt),
 		Skive: template.HTMLAttr(boxPath(
 			KroppX+SkiveMarg, KroppY+SkiveMarg,
 			KroppB-2*SkiveMarg, KroppH-2*SkiveMarg, KroppR-1)),
-		Box:      template.HTMLAttr(boxPath(RuteX, RuteY, RuteB, ruteH, RuteR)),
+		Box: template.HTMLAttr(
+			boxPath(RuteX, RuteY, RuteB, ruteH, RuteR)),
 		BoxTextX: RuteX + RuteB/2,
 		BoxTextY: RuteY + ruteH/2,
 		Full:     full,
@@ -437,11 +447,11 @@ func NewMark(ident string, start, slutt time.Time, teke, plassar int) Mark {
 
 	// The slice: the class itself, and nothing more.
 	//
-	// There was a pale slice here too — the time until the class began. It was
-	// unreadable: it looked like a night-and-day diagram and nobody knew what
-	// it did. The dial answers "when does it run and for how long"; "how long
-	// until" is a different question, and it stands in plain words in the
-	// dock.
+	// There was a pale slice here too — the time until the class
+	// began. It was unreadable: it looked like a night-and-day diagram
+	// and nobody knew what it did. The dial answers "when does it run
+	// and for how long"; "how long until" is a different question, and
+	// it stands in plain words in the dock.
 	//
 	// The slice is shorter than the hands it stands for, so the pointers
 	// always project beyond the surface rather than the other way round.
@@ -458,5 +468,6 @@ func NewMark(ident string, start, slutt time.Time, teke, plassar int) Mark {
 // DeadSilhouette er ruta utan time: same mål som ei levande, so rada
 // stend på lina, men berre eit hint av ei lina.
 func DeadSilhouette() template.HTMLAttr {
-	return template.HTMLAttr(boxPath(KroppX, KroppY, KroppB, KroppH, KroppR))
+	return template.HTMLAttr(
+		boxPath(KroppX, KroppY, KroppB, KroppH, KroppR))
 }
