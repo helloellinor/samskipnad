@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- working name; the product name is not chosen yet -->
+    <string name="app_name">Samskipnad SMS</string>
+    <string name="channel">Carrying texts</string>
+    <string name="carrying">Carrying texts for Samskipnad</string>
+    <string name="how_to_pair">On the server, run samskipnad -sms-add-device
+        with a name for this phone. Enter the server\'s address and the
+        token it printed, or copy both and tap Paste.</string>
+    <string name="url_hint">Server address, https://…</string>
+    <string name="token_hint">Token, sgw_…</string>
+    <string name="paste">Paste</string>
+    <string name="pair">Pair</string>
+    <string name="unpair">Unpair this phone</string>
+    <string name="allow_sms">Allow texts</string>
+    <string name="allow_background">Allow running in the background</string>
+    <string name="errors">Last errors</string>
+</resources>
