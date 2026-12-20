@@ -206,11 +206,16 @@ type RSVP struct {
 // wrote it in a Matrix client. It is already in Matrix then, so the
 // mirror does not send it back (no echo), and the same Matrix event
 // cannot come into the log twice.
+//
+// SMS is the same for a text from a member's phone (sms.go): the
+// gateway's id for it, so a text sent in twice is said once. The
+// phone number stays out of the log.
 type Message struct {
 	Group  string `json:"group"`
 	Event  string `json:"event,omitempty"`
 	Body   string `json:"body"`
 	Matrix string `json:"matrix,omitempty"`
+	SMS    string `json:"sms,omitempty"`
 }
 
 // maxMessage is long for a chat and short for a letter.
@@ -273,6 +278,8 @@ type State struct {
 	// answer also who it was for (one "yes" can answer for two
 	// children).
 	FromMatrix map[string]bool
+	// Texts already in the log, by the gateway's id (Message.SMS).
+	FromSMS map[string]bool
 }
 
 type Store struct {
@@ -280,15 +287,15 @@ type Store struct {
 	log     []Entry
 	state   State
 	persist func(Entry) error // nil: memory only
-	after   func(Entry)       // told of each new entry; may be nil
+	after   []func(Entry)     // told of each new entry
 }
 
 // Listen replays the log so far to fn, then tells it of each new
-// entry. Used by the Matrix mirror.
+// entry. Used by the Matrix mirror and by SMS.
 func (s *Store) Listen(fn func(Entry)) {
 	s.mu.Lock()
 	old := slices.Clone(s.log)
-	s.after = fn
+	s.after = append(s.after, fn)
 	s.mu.Unlock()
 	for _, e := range old {
 		fn(e)
@@ -307,6 +314,7 @@ func NewStore() *Store {
 		Chat:     map[string][]Said{},
 
 		FromMatrix: map[string]bool{},
+		FromSMS:    map[string]bool{},
 	}}
 }
 
@@ -340,8 +348,8 @@ func (s *Store) Append(by, op string, v any) error {
 	after := s.after
 	s.mu.Unlock()
 	// Outside the lock: a listener may read the state.
-	if after != nil {
-		after(e)
+	for _, fn := range after {
+		fn(e)
 	}
 	return nil
 }
@@ -600,7 +608,8 @@ func (st *State) checkAnswer(e Entry, a Answer) error {
 // checkMessage: whoever belongs to the group may talk in its chats,
 // and anyone may at an event that is open to all.
 func (st *State) checkMessage(by string, m Message) error {
-	if m.Matrix != "" && st.FromMatrix[m.Matrix] {
+	if m.Matrix != "" && st.FromMatrix[m.Matrix] ||
+		m.SMS != "" && st.FromSMS[m.SMS] {
 		return errSeen
 	}
 	if _, ok := st.Groups[m.Group]; !ok {
@@ -708,6 +717,9 @@ func (st *State) apply(e Entry) {
 		st.Chat[k] = append(st.Chat[k], Said{m, e.By, e.At, e.Seq})
 		if m.Matrix != "" {
 			st.FromMatrix[m.Matrix] = true
+		}
+		if m.SMS != "" {
+			st.FromSMS[m.SMS] = true
 		}
 	case OpAnswer:
 		var a Answer

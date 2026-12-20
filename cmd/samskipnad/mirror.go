@@ -666,8 +666,13 @@ func (m *Mirror) say(e Entry, msg Message) error {
 	if said.entries[e.Seq] {
 		return nil
 	}
+	body := msg.Body
+	if msg.SMS != "" {
+		// Sent from a phone by SMS: said so, as bridges do.
+		body = "(SMS) " + body
+	}
 	err = m.send(e.By, room, "m.room.message", fmt.Sprint("e", e.Seq),
-		map[string]any{"msgtype": "m.text", "body": msg.Body,
+		map[string]any{"msgtype": "m.text", "body": body,
 			matrixNS + ".entry": e.Seq})
 	if err == nil {
 		said.entries[e.Seq] = true

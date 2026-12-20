@@ -62,7 +62,10 @@ func (g *Guard) ServeHTTP(w W, r R) {
 		// The homeserver's pushes (appservice.go): no browser and no
 		// cookie, only its hs_token, which the handler checks. A
 		// browser cannot send that header to another site unasked.
-		strings.HasPrefix(r.URL.Path, matrixAppPrefix):
+		strings.HasPrefix(r.URL.Path, matrixAppPrefix),
+		// The SMS gateway phone (smsgateway.go): the same, with
+		// its device token.
+		strings.HasPrefix(r.URL.Path, smsAPIPrefix):
 		g.next.ServeHTTP(w, r)
 		return
 	}

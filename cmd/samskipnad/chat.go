@@ -27,7 +27,7 @@ const chatShown = 50
 
 type chatLine struct {
 	Name, Body, When string
-	Matrix           bool
+	Matrix, SMS      bool
 }
 
 type chatData struct {
@@ -76,7 +76,8 @@ func chatFor(st State, gid, uid, me string) (chatData, bool) {
 		}
 		d.Lines = append(d.Lines, chatLine{
 			Name: st.People[s.By].Name, Body: s.Body,
-			When: when, Matrix: s.Matrix != ""})
+			When: when, Matrix: s.Matrix != "",
+			SMS: s.SMS != ""})
 	}
 	return d, true
 }

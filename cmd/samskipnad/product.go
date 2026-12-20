@@ -42,6 +42,7 @@ type App struct {
 	dev   bool    // the developer shortcuts (-dev)
 	links *Links  // members' own Matrix accounts
 	mx    *Mirror // nil: no homeserver, so nothing to link to
+	sms   *SMS    // nil: no texts (sms.go)
 }
 
 // Plain words for the three ways of taking part.
@@ -324,6 +325,9 @@ func (a *App) you(w W, r R) {
 		"Feed":  a.feedLink(r, personFeed(me.ID)),
 		"Codes": a.sec.CodesLeft(me.ID),
 		"Back":  r.FormValue("back") != "", "Err": r.FormValue("err")}
+	if t := a.smsForms(me, kids); t != nil {
+		d["Texts"] = t
+	}
 	if a.mx != nil && a.links != nil {
 		d["Matrix"] = map[string]any{
 			"Linked":  a.links.Of(me.ID).MXID,

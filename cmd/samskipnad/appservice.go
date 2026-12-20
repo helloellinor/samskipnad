@@ -348,8 +348,8 @@ func answersFor(st State, ev Event, by string, names []string) (
 	return can, nil
 }
 
-// answerWords are the first words that make a reply an answer. Kept
-// for SMS too, later: JA, NEI, KANSKJE.
+// answerWords are the first words that make a reply an answer. A
+// text from a phone uses the same ones (sms.go): JA, NEI, KANSKJE.
 var answerWords = map[string]string{
 	"yes": "accepted", "y": "accepted", "ja": "accepted",
 	"j": "accepted", "jo": "accepted", "ok": "accepted",
