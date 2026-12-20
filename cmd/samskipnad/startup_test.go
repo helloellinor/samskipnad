@@ -38,7 +38,7 @@ func (g *gate) ServeHTTP(w W, r R) {
 
 // copyTo mirrors the demo log to a fake homeserver behind a gate, and
 // waits until it is done.
-func copyTo(t *testing.T, g *gate, hs *fakeHS, up func()) *Mirror {
+func copyTo(t *testing.T, g *gate, up func()) *Mirror {
 	s := NewStore()
 	if err := seed(s); err != nil {
 		t.Fatal(err)
@@ -115,12 +115,12 @@ func TestRegistrationTemplate(t *testing.T) {
 // got to. It ends where a copy with the homeserver up all along ends.
 func TestHomeserverLate(t *testing.T) {
 	want := newFakeHS()
-	copyTo(t, &gate{h: want}, want, func() {})
+	copyTo(t, &gate{h: want}, func() {})
 
 	got := newFakeHS()
 	g := &gate{h: got, blipAt: 150}
 	g.down.Store(true)
-	copyTo(t, g, got, func() {
+	copyTo(t, g, func() {
 		// Up once the app has knocked a few times.
 		for g.tried.Load() < 3 {
 			time.Sleep(time.Millisecond)

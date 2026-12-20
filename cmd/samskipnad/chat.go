@@ -8,6 +8,7 @@ package main
 //	GET  /chat?e={uid}&after={seq}   the lines, when there are new ones
 //	GET  /chat?g={gid}&after={seq}   the same, for a group's own chat
 //	POST /chat?e={uid}               something said
+//	     /prat                       the same, under its Norwegian name
 //
 // The list asks again every three seconds (htmx, hx-trigger="every
 // 3s"). It says which line it has last, and the answer is 204, which
