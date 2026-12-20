@@ -6,9 +6,11 @@ package main
 // without a phone.
 
 import (
+	"errors"
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"time"
 )
 
@@ -22,6 +24,22 @@ func (a *App) smsRoutes(mux *http.ServeMux) {
 	}
 	mux.HandleFunc("GET /dev/sms", a.smsDev)
 	mux.HandleFunc("POST /dev/sms", a.smsDevIn)
+	mux.HandleFunc("POST /dev/clock", a.moveClock)
+}
+
+// moveClock sets the scheduler's clock some hours from now, so
+// nudges and reminders come without waiting days (schedule.go).
+func (a *App) moveClock(w W, r R) {
+	h, err := strconv.Atoi(r.FormValue("hours"))
+	if err != nil || h < 0 || h > 24*60 || a.clock == nil {
+		fail(w, r, "/dev/sms", errors.New("Hours, from 0."))
+		return
+	}
+	a.clock.ahead.Store(int64(time.Duration(h) * time.Hour))
+	if a.sched != nil {
+		a.sched.onEntry(Entry{})
+	}
+	http.Redirect(w, r, "/dev/sms", http.StatusSeeOther)
 }
 
 // smsForms is what /you shows: a form for me, and one for each child.
@@ -91,9 +109,12 @@ func (a *App) smsDev(w W, r R) {
 		}
 		devices = append(devices, smsLine{Name: d, At: seen})
 	}
+	ahead := a.clock.Ahead()
 	a.render(w, r, "smsdev", map[string]any{
 		"Title": "Texts", "Out": out, "In": in, "Devices": devices,
-		"Err": r.FormValue("err"), "From": r.FormValue("from")})
+		"Err": r.FormValue("err"), "From": r.FormValue("from"),
+		"Clock": clock(a.clock.Now()),
+		"Hours": int(ahead / time.Hour)})
 }
 
 func clock(t time.Time) string {

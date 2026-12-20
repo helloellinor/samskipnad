@@ -387,6 +387,10 @@ room for <input type="number" name="max" class="felt felt-tal" min="1" placehold
 {{if $.Organizer}}<form method="post" action="/g/{{$.G.ID}}/ical">{{template "csrf" $.CSRF}}<button class="btn">New link</button></form>
 <p class="merknad">A new link stops the old one working, for everyone.</p>{{end}}
 </div>{{end}}
+{{with .Remind}}<div class="content-section">
+<h2 class="section-title">Reminders</h2>
+{{template "paaminning" .}}
+</div>{{end}}
 <div class="content-section">
 <h2 class="section-title">People</h2>
 {{with .People}}{{template "folk" .}}{{else}}<p class="no-data">Nobody yet. Send the link.</p>{{end}}
@@ -488,6 +492,10 @@ called <input type="text" name="title" class="felt" placeholder="Consent form" a
 {{template "fylgja" (index .Notes "sporsmal")}}
 </form>
 </div>
+<div class="content-section">
+<h2 class="section-title">Reminders</h2>
+{{template "paaminning" .Remind}}
+</div>
 {{with $.Answers}}<div class="content-section">
 <h2 class="section-title">Answers</h2>
 <ul class="gruppeliste">{{range .}}
@@ -501,6 +509,20 @@ called <input type="text" name="title" class="felt" placeholder="Consent form" a
 {{template "foot" .}}{{end}}
 
 {{define "fylgja"}}<p class="fylgja{{if .Bad}} gale{{end}}" role="status">{{.Msg}}</p>{{end}}
+
+{{/* When people hear again (remindpage.go), as one sentence: on an
+     event's page with htmx, on the group's page as a plain form. */}}
+{{define "paaminning"}}<form class="setningsskjema" id="paaminning" method="post" action="{{.Action}}"{{if .Event}} hx-post="{{.Action}}" hx-target="#hending" hx-select="#hending" hx-swap="outerHTML"{{end}}>
+{{template "csrf" .CSRF}}
+<p class="setning">{{if .Asked}}Ask those who have not answered again
+<select name="nudge1" class="felt" aria-label="First reminder to those who have not answered">{{range .Nudges}}<option value="{{.Step}}"{{if eq .Step $.Nudge1}} selected{{end}}>{{.Name}}</option>{{end}}</select>
+and <select name="nudge2" class="felt" aria-label="Second reminder to those who have not answered">{{range .Nudges}}<option value="{{.Step}}"{{if eq .Step $.Nudge2}} selected{{end}}>{{.Name}}</option>{{end}}</select>,
+and remind{{else}}Remind{{end}} those coming
+<select name="remind" class="felt" aria-label="Reminder to those coming">{{range .Ahead}}<option value="{{.Step}}"{{if eq .Step $.Remind}} selected{{end}}>{{.Name}}</option>{{end}}</select>.
+<button class="btn">Save</button></p>
+<p class="merknad">{{if .Event}}{{if .Own}}This event's own. <button class="btn" name="group" value="1">Use the group's</button>{{else}}The group's, until you change them here.{{end}}{{else}}For every event without its own. By Matrix or text, as each person chose; texts only to those who said yes to them.{{end}}</p>
+{{template "fylgja" .Note}}
+</form>{{end}}
 
 {{/* The chat: the same as the room in Matrix (chat.go). The list asks
      again every three seconds and gets 204 until something is new; the
@@ -753,6 +775,16 @@ and{{end}}
 comes
 <input type="text" name="text" class="felt" required autocomplete="off" placeholder="ja" aria-label="Text">.
 <button class="btn-primary">Send in</button></p>
+</form>
+</div>
+<div class="content-section">
+<h2 class="section-title">Clock</h2>
+<form class="setningsskjema" method="post" action="/dev/clock">{{template "csrf" .CSRF}}
+<p class="setning">The scheduler's clock says <b class="tal">{{.Clock}}</b>. Set it
+<input type="number" name="hours" class="felt felt-tal" min="0" value="{{.Hours}}" aria-label="Hours ahead">
+hours ahead of now.
+<button class="btn">Set</button></p>
+<p class="merknad">For trying nudges and reminders. Only the scheduler, the texts and Matrix follow it; the log keeps the real time.</p>
 </form>
 </div>
 <div class="content-section">

@@ -51,6 +51,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -65,10 +66,20 @@ const prefix = "samskipnad_"
 // Not log entries: work the mirror gives itself, on the group's own
 // queue so it keeps its place in line.
 const (
-	opAsk      = "mirror.ask"      // post the questions due for an event
+	opJob      = "mirror.job"      // a job of the scheduler's
 	opWelcome  = "mirror.welcome"  // invite a linked account
 	opFarewell = "mirror.farewell" // take an unlinked one out
 )
+
+// jobRef is a scheduler's job on a mirror's queue. The sitting is
+// looked up again when its turn comes.
+type jobRef struct {
+	Event string    `json:"event"`
+	RID   string    `json:"rid,omitempty"`
+	Kind  string    `json:"kind"`
+	Step  string    `json:"step,omitempty"`
+	Due   time.Time `json:"due"`
+}
 
 // askAhead is how far ahead a weekly event's question is posted. A
 // week and a day: next week's is there when this week's is done.
@@ -84,6 +95,10 @@ type Mirror struct {
 	now                 func() time.Time
 	backoff             time.Duration // first wait for the homeserver
 
+	// channel is how a person wants to hear (chanMatrix, chanSMS,
+	// chanBoth); nil: Matrix for all.
+	channel func(person string) string
+
 	mu      sync.Mutex
 	queues  map[string]chan Entry // group id -> its worker
 	rooms   map[string]string     // alias -> room id
@@ -95,6 +110,7 @@ type Mirror struct {
 	notOurs map[string]bool   // rooms looked for and not found
 	txns    map[string]bool   // transactions taken
 	txnList []string          // the same, oldest first
+	queued  map[string]bool   // jobs on a queue, by job key
 	busy    sync.WaitGroup    // entries queued and not yet done
 	inMu    sync.Mutex        // one transaction at a time
 
@@ -154,6 +170,7 @@ func newMirror(base, server string, s *Store) *Mirror {
 		asks:    map[string]string{},
 		notOurs: map[string]bool{},
 		txns:    map[string]bool{},
+		queued:  map[string]bool{},
 	}
 }
 
@@ -240,23 +257,20 @@ func (m *Mirror) self(op string, v any) {
 	m.Send(Entry{Op: op, Data: b})
 }
 
-// Tick posts the questions that come due, each `every`, for ever.
-func (m *Mirror) Tick(every time.Duration) {
-	for range time.Tick(every) {
-		m.askAll()
+// Do queues a scheduler's job (schedule.go) on its group's worker,
+// unless the same job waits there already: while the homeserver is
+// away, the scheduler's minute-by-minute asking adds nothing.
+func (m *Mirror) Do(j job) {
+	k := j.Key()
+	m.mu.Lock()
+	if m.queued[k] {
+		m.mu.Unlock()
+		return
 	}
-}
-
-func (m *Mirror) askAll() {
-	var uids []string
-	m.store.Read(func(st State, _ []Entry) {
-		for uid := range st.Events {
-			uids = append(uids, uid)
-		}
-	})
-	for _, uid := range uids {
-		m.self(opAsk, map[string]string{"event": uid})
-	}
+	m.queued[k] = true
+	m.mu.Unlock()
+	m.self(opJob, jobRef{Event: j.Occ.Event.UID, RID: j.Occ.RID,
+		Kind: j.Kind, Step: j.Step, Due: j.Due})
 }
 
 // welcome invites a person's newly linked account into the rooms of
@@ -303,7 +317,7 @@ func (m *Mirror) groupOf(e Entry) string {
 		case OpEvent, OpRequest, OpJoin, OpMessage, opWelcome,
 			opFarewell:
 			g = v.Group
-		case OpRSVP, opAsk:
+		case OpRSVP, opJob:
 			g = st.Events[v.Event].Group
 		case OpSettle:
 			g = st.Requests[v.Request].Group
@@ -355,10 +369,8 @@ func (m *Mirror) apply(e Entry) error {
 	case OpEvent:
 		var ev Event
 		json.Unmarshal(e.Data, &ev)
-		if err := m.event(ev); err != nil {
-			return err
-		}
-		return m.ask(ev.UID)
+		// Its question comes from the scheduler, behind this.
+		return m.event(ev)
 	case OpRSVP:
 		var r RSVP
 		json.Unmarshal(e.Data, &r)
@@ -371,10 +383,10 @@ func (m *Mirror) apply(e Entry) error {
 			return nil
 		}
 		return m.say(e, msg)
-	case opAsk:
-		var v struct{ Event string }
+	case opJob:
+		var v jobRef
 		json.Unmarshal(e.Data, &v)
-		return m.ask(v.Event)
+		return m.job(v)
 	case opWelcome:
 		var v struct{ Person, Group string }
 		json.Unmarshal(e.Data, &v)
@@ -680,24 +692,77 @@ func (m *Mirror) say(e Entry, msg Message) error {
 	return err
 }
 
-// ask posts the bot's question for each sitting of an event that is
-// coming up: once for a single event, and a week or so ahead for a
-// weekly one. A reply or a reaction to it is an answer
-// (appservice.go). Each carries the sitting it asks about, so it is
-// asked once however often this runs.
-func (m *Mirror) ask(uid string) error {
-	var ev Event
+// job does a scheduler's job, when its turn on the queue comes: the
+// question in the event's room, or a nudge or a reminder to each
+// person it is for. The sitting is looked up again, so one that has
+// begun, been cancelled or moved meanwhile is let be.
+func (m *Mirror) job(v jobRef) error {
+	j := job{Kind: v.Kind, Step: v.Step, Due: v.Due}
 	var owner string
+	var about map[string][]string
+	names := map[string]string{}
+	ok := false
 	m.store.Read(func(st State, _ []Entry) {
-		ev = st.Events[uid]
+		ev := st.Events[v.Event]
 		if g := st.Groups[ev.Group]; len(g.Organizers) > 0 {
 			owner = g.Organizers[0]
 		}
+		j.Occ, ok = ev.occurrence(v.RID)
+		if !ok || owner == "" || ev.Status == "cancelled" {
+			ok = false
+			return
+		}
+		if j.Kind != jobAsk {
+			about = forWhom(st, j)
+			for _, ps := range about {
+				for _, p := range ps {
+					names[p] = firstName(st.People[p].Name)
+				}
+			}
+		}
 	})
-	if ev.UID == "" || owner == "" || ev.Status == "cancelled" {
+	defer func() {
+		m.mu.Lock()
+		delete(m.queued, jobKey(v.Kind, v.Step,
+			occKey(v.Event, v.RID)))
+		m.mu.Unlock()
+	}()
+	if !ok || !j.Occ.Start.After(m.now()) {
 		return nil
 	}
-	room, err := m.find("e_" + uid)
+	if j.Kind == jobAsk {
+		return m.ask(j.Occ, owner)
+	}
+	people := make([]string, 0, len(about))
+	for p := range about {
+		people = append(people, p)
+	}
+	sort.Strings(people)
+	for _, p := range people {
+		if m.channel != nil && m.channel(p) == chanSMS {
+			continue
+		}
+		var others []string
+		for _, c := range about[p] {
+			if c != p {
+				others = append(others, names[c])
+			}
+		}
+		self := slices.Contains(about[p], p)
+		err := m.dm(p, j, about[p], others, self)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ask posts the bot's question about one sitting in the event's
+// room. A reply or a reaction to it is an answer (appservice.go). It
+// carries the sitting it asks about, so it is asked once however
+// often this runs, also after a restart (memo).
+func (m *Mirror) ask(o Occurrence, owner string) error {
+	room, err := m.find("e_" + o.Event.UID)
 	if err != nil {
 		return err
 	}
@@ -708,42 +773,79 @@ func (m *Mirror) ask(uid string) error {
 	if err != nil {
 		return err
 	}
-	now := m.now()
-	weekly := len(ev.RecurrenceRules) > 0
-	for _, o := range ev.all() {
-		if weekly && o.Start.After(now.Add(askAhead)) {
-			break
+	if said.asked[o.Key()] {
+		return nil
+	}
+	err = m.send("", room, "m.room.message", "q."+o.Key(),
+		map[string]any{"msgtype": "m.text",
+			"body":                   question(o),
+			matrixNS + ".occurrence": o.Key()})
+	if err == nil {
+		said.asked[o.Key()] = true
+	}
+	return err
+}
+
+// dm sends a nudge or a reminder to a person's own account, in the
+// room the bot has with them (where their linking code came). It
+// carries its job, so it is sent once (memo), and the sitting and
+// whom it is about, so a reply to it is an answer for them. Someone
+// who left that room is not asked back in by a reminder.
+func (m *Mirror) dm(person string, j job, about, others []string,
+	self bool) error {
+	if m.links == nil {
+		return nil
+	}
+	l := m.links.Of(person)
+	if l.MXID == "" {
+		return nil
+	}
+	room := l.DM
+	if room == "" {
+		var out struct {
+			RoomID string `json:"room_id"`
 		}
-		if !o.End.After(now) || said.asked[o.Key()] {
-			continue
-		}
-		err := m.send("", room, "m.room.message", "q."+o.Key(),
-			map[string]any{"msgtype": "m.text",
-				"body":                   question(o),
-				matrixNS + ".occurrence": o.Key()})
+		err := m.call("POST", "", "/createRoom", map[string]any{
+			"preset": "trusted_private_chat", "is_direct": true,
+			"invite": []string{l.MXID}, "name": "Samskipnad",
+		}, &out)
 		if err != nil {
 			return err
 		}
-		said.asked[o.Key()] = true
+		room = out.RoomID
+		m.links.keepDM(person, room)
 	}
-	return nil
-}
-
-// question is what the bot asks, in words any client shows.
-func question(o Occurrence) string {
-	when := o.Event.Title + ", " +
-		o.Start.Format("Monday 2 January at 15:04") + "."
-	switch o.Event.JoinMode {
-	case JoinRestricted:
-		return when + " Reply yes to this to book a place, or no " +
-			"to give yours back. Or react 👍 or 👎."
-	case JoinFree:
-		return when + " Coming? Reply yes or no to this, " +
-			"or react 👍 or 👎."
+	said, err := m.memo(room)
+	if err != nil {
+		return err
 	}
-	return when + " Coming? Reply yes, no or maybe to this, or " +
-		"react 👍, 👎 or 🤔. For a child, add their name " +
-		"after it."
+	k := j.Key()
+	if said.jobs[k] {
+		return nil
+	}
+	ev := j.Occ.Event
+	place := ev.Location
+	if ev.Address != "" && place != "" {
+		place += ", " + ev.Address
+	}
+	c := map[string]any{"msgtype": "m.text",
+		"body": dmText(j.Kind, ev.JoinMode, ev.Title, place,
+			j.Occ.Start, others, self),
+		"m.mentions": map[string]any{
+			"user_ids": []string{l.MXID}},
+		matrixNS + ".occurrence": j.Occ.Key(),
+		matrixNS + ".about":      about,
+		matrixNS + ".job":        k}
+	err = m.send("", room, "m.room.message", "j."+k, c)
+	if refused(err) {
+		// The bot is no longer in it: let be.
+		log.Printf("matrix: %s to %s: %v", k, l.MXID, err)
+		err = nil
+	}
+	if err == nil {
+		said.jobs[k] = true
+	}
+	return err
 }
 
 // welcomeTo invites a person's own account to a group's rooms: the
@@ -944,23 +1046,21 @@ func (m *Mirror) sendCode(user, dm, code string) (string, error) {
 			return "", err
 		}
 	}
-	body := "Your Samskipnad code is " + code + ". Type it on the " +
-		"page where you asked for it. If you did not ask, ignore " +
-		"this: nothing happens without the code."
 	err := m.send("", dm, "m.room.message", "code."+code+"."+
 		fmt.Sprint(m.now().UnixNano()),
-		map[string]any{"msgtype": "m.text", "body": body})
+		map[string]any{"msgtype": "m.text", "body": codeText(code)})
 	return dm, err
 }
 
 // ---------- what we have said ----------
 
 // memo is what Samskipnad has already said in a room: the log entries
-// sent as messages, and the questions asked. Read once from the
-// room's history, then kept up to date.
+// sent as messages, the questions asked, and the scheduler's jobs
+// done. Read once from the room's history, then kept up to date.
 type memo struct {
 	entries map[int]bool
 	asked   map[string]bool
+	jobs    map[string]bool
 }
 
 func (m *Mirror) memo(room string) (*memo, error) {
@@ -970,7 +1070,8 @@ func (m *Mirror) memo(room string) (*memo, error) {
 	if x != nil {
 		return x, nil
 	}
-	x = &memo{entries: map[int]bool{}, asked: map[string]bool{}}
+	x = &memo{entries: map[int]bool{}, asked: map[string]bool{},
+		jobs: map[string]bool{}}
 	filter := url.QueryEscape(`{"types":["m.room.message"]}`)
 	from := ""
 	for range 1000 {
@@ -999,6 +1100,9 @@ func (m *Mirror) memo(room string) (*memo, error) {
 			}
 			if k, ok := c[matrixNS+".occurrence"].(string); ok {
 				x.asked[k] = true
+			}
+			if k, ok := c[matrixNS+".job"].(string); ok {
+				x.jobs[k] = true
 			}
 		}
 		if len(page.Chunk) == 0 || page.End == "" || page.End == from {

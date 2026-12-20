@@ -37,6 +37,8 @@ func newTexting(t *testing.T) *texting {
 		t.Fatal(err)
 	}
 	tx := &texting{t: t, s: s, now: time.Now()}
+	// The log keeps the same time as the texts.
+	s.now = func() time.Time { return tx.now }
 	tx.use(newSMS(s))
 	return tx
 }
@@ -267,7 +269,7 @@ func TestStopStart(t *testing.T) {
 	}
 	x.AskAll()
 	cup := x.codes["cup"]
-	if !strings.Contains(tx.last(olaPhone), cup) {
+	if cup == "" || !strings.Contains(tx.last(olaPhone), cup) {
 		t.Fatal("no question about the cup")
 	}
 	if got := tx.in(olaPhone, "Stopp"); got != "stop" {
