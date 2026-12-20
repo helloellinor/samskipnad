@@ -29,6 +29,11 @@ are in [docs/sms-gateway.md](../../docs/sms-gateway.md).
    background**. The screen says *Paired*, and *Last contact* starts
    counting within half a minute.
 
+For heim the address is `https://samskipnad.tail3b07b9.ts.net`. It is
+a Tailscale Funnel, public HTTPS, so the phone needs no Tailscale app
+(checked from outside the tailnet on 2026-12-20). Turning texts on
+there: `deploy/heim/README.md`, "Texts (SMS)".
+
 The token is sealed with a key in the Android Keystore; the app never
 logs it. To take a lost phone's token away, see the server's doc.
 

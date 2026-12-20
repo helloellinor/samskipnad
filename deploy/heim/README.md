@@ -106,6 +106,48 @@ On the Mac, in this repo:
 If `install.sh` says it wrote the registration, restart Zendrite too
 (`=sk-zendrite`, see Restart): it reads the file only at start.
 
+## Texts (SMS): switching on
+
+Not on yet. Members with an ordinary phone get texts through a spare
+Android phone running the gateway app (`gateway/android/`, contract
+in `docs/sms-gateway.md`). The phone dials out to the public address
+above; Funnel is public HTTPS, so it needs no Tailscale.
+
+1. Ship a Samskipnad with texts in it (from #26 on; see "Ship").
+2. Make the phone's token, on heim, before the server knows `-sms`
+   (a running server reads devices only when it starts):
+
+       cd ~/utplassering/samskipnad/nett
+       ./samskipnad -log grupper.jsonl -sms-add-device gateway
+
+   It prints `sgw_…` once; only its hash is kept, in
+   `grupper.jsonl.sms.jsonl`. Keep the token until step 5.
+3. Turn it on. In `vakt-block.sh` here, after the `-matrix-server`
+   line, add
+
+       SKCMD+=" -sms phone -sms-number +47XXXXXXXX"
+
+   (the phone's own number, shown on `/you`). Ship this folder, then
+   put the new block in `~/vakt.sh` as in First install, step 4:
+   copy aside, edit, `bash -n`, move in place.
+4. Restart the app: `tmux kill-session -t =sk-nett; ~/vakt.sh | tail
+   -6`. Check from outside the tailnet that the API answers:
+
+       curl -s -o /dev/null -w '%{http_code}\n' \
+         -H 'Authorization: Bearer sgw_wrong' \
+         'https://samskipnad.tail3b07b9.ts.net/api/sms/v1/outbox?wait=0'
+
+   `401` is right. `404` means `-sms phone` is not on.
+5. Pair the phone: in the app, the address
+   `https://samskipnad.tail3b07b9.ts.net` and the token from step 2,
+   then Pair, Allow texts, Allow running in the background. Within a
+   minute it says *Last contact: … seconds ago*. The phone's setup
+   (SIM, charger, the one adb command) is in `gateway/android/`.
+
+The journal `nett/grupper.jsonl.sms.jsonl` holds numbers, consent,
+STOPP and every text. To switch off: take the line out again and
+restart; texts not yet sent wait in the journal.
+
 ## Upgrade Zendrite
 
 The version in use is v4.0.0 (commit 18a4bf6). Upgrades change the
