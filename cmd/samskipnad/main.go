@@ -66,6 +66,9 @@ func main() {
 	addDevice := flag.String("sms-add-device", "",
 		"make a token for a gateway phone of this name, print it, "+
 			"and stop; needs -log")
+	codesForID := flag.String("recovery-codes-for", "",
+		"print fresh recovery codes for the person with this id, and "+
+			"stop (recover.go); needs -log and the server stopped")
 	flag.Parse()
 	if *backupDir != "" && *path == "" {
 		log.Fatal("-backup needs -log: a log in memory has no copy")
@@ -77,6 +80,13 @@ func main() {
 	s := NewStore()
 	if err := open(s, *path); err != nil {
 		log.Fatal(err)
+	}
+	if *codesForID != "" {
+		err := codesFor(s, *path, *addr, *codesForID, os.Stdout)
+		if err != nil {
+			log.Fatal(err)
+		}
+		return
 	}
 	texts, gateway, err := openTexts(s, *path, *smsMode, *smsRate,
 		*smsCap, *addDevice)

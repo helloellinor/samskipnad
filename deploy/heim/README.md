@@ -220,6 +220,24 @@ still in `~/utplassering/samskipnad/` (`grupper.jsonl`, the old
 binary); delete them when nobody needs them. Passkeys made there
 belong to the old host name and do not work here.
 
+## A way back in: recovery codes from the server
+
+For someone with no passkey that works here and no codes of their
+own. The app keeps codes in memory, so stop it while they are made:
+
+    ssh heim
+    cd ~/utplassering/samskipnad/nett
+    tmux kill-session -t =sk-nett
+    ./samskipnad -log grupper.jsonl -addr 127.0.0.1:8104 \
+      -recovery-codes-for PERSON_ID
+    ~/vakt.sh | tail -6
+
+The person's id is `p` and ten hex digits, in `grupper.jsonl`
+(`person.put`). It refuses while the app answers at `-addr`. The
+codes are shown once; any old ones stop working. The person types
+one at `/gjenoppretting` (or `/account-recovery`), and then makes a
+new passkey on their own page.
+
 ## Backups
 
 `heimtenar/matrix_key.pem`, `heimtenar/appservices/`,
