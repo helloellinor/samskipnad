@@ -11,6 +11,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -50,14 +51,43 @@ func main() {
 	backupDir := flag.String("backup", "",
 		"a folder for a daily copy of the log and what is kept "+
 			"beside it (backup.go); needs -log")
+	smsMode := flag.String("sms", "",
+		`texts: "phone" (the gateway app, docs/sms-gateway.md), `+
+			`"fake" (sent nowhere; see /dev/sms), or "" for none `+
+			`(with -dev: fake)`)
+	smsRate := flag.String("sms-rate", "30/30m",
+		"at most this many texts to the gateway in this time; "+
+			"Android asks before its 31st in 30 minutes")
+	smsCap := flag.Int("sms-day-cap", 200,
+		"at most this many SMS parts a day (160 characters each, "+
+			"70 with letters outside GSM); 0: no cap")
+	smsNumber := flag.String("sms-number", "",
+		"the gateway phone's own number, shown on /you")
+	addDevice := flag.String("sms-add-device", "",
+		"make a token for a gateway phone of this name, print it, "+
+			"and stop; needs -log")
 	flag.Parse()
 	if *backupDir != "" && *path == "" {
 		log.Fatal("-backup needs -log: a log in memory has no copy")
+	}
+	if *smsMode == "" && *dev {
+		*smsMode = "fake"
 	}
 
 	s := NewStore()
 	if err := open(s, *path); err != nil {
 		log.Fatal(err)
+	}
+	texts, gateway, err := openTexts(s, *path, *smsMode, *smsRate,
+		*smsCap, *addDevice)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if *addDevice != "" {
+		return
+	}
+	if texts != nil {
+		texts.Number, _ = normPhone(*smsNumber)
 	}
 	// Members' own Matrix accounts sit beside the log (link.go).
 	linkPath := ""
@@ -115,10 +145,17 @@ func main() {
 	mux := routes(s, *dev, ses)
 	styleRoutes(mux, *style)
 	app := &App{s: s, ses: ses, pk: pk, sec: sec, files: files,
-		dev: *dev, links: links, mx: mirror}
+		dev: *dev, links: links, mx: mirror, sms: texts}
 	app.allRoutes(mux)
 	if mirror != nil {
 		mirror.appRoutes(mux)
+	}
+	if gateway != nil {
+		gateway.Routes(mux)
+		go gateway.Run(context.Background())
+		s.Listen(texts.onEntry)
+		go texts.Loop(time.Hour)
+		log.Printf("texts through the %s gateway", *smsMode)
 	}
 	guard := &Guard{ses: ses, origin: pk.origin, next: mux}
 	log.Fatal(http.ListenAndServe(*addr, guard))
@@ -131,6 +168,7 @@ func (a *App) allRoutes(mux *http.ServeMux) {
 	a.passkeyRoutes(mux)
 	a.feedRoutes(mux)
 	a.recoverRoutes(mux)
+	a.smsRoutes(mux)
 }
 
 // open replays the log file if there is one, or seeds the demo.

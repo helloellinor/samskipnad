@@ -70,6 +70,11 @@
 #pratliste .grupperad { align-items: baseline; gap: var(--rom-2); }
 .pratord { flex: 1; overflow-wrap: anywhere; }
 #prat input[name="body"] { min-width: min(20rem, 100%); }
+/* A text in the outbox (-dev): who and how it went on one line, the
+   words under them. */
+.tekstliste .grupperad { flex-wrap: wrap; align-items: baseline;
+  gap: 0 var(--rom-2); }
+.tekstliste .pratord { flex-basis: 100%; order: 3; }
 </style>
 </head><body>
 {{template "merke_defs"}}
@@ -507,7 +512,7 @@ called <input type="text" name="title" class="felt" placeholder="Consent form" a
 
 {{define "pratliste"}}<div id="pratliste" hx-get="/chat?e={{.E}}&amp;g={{.G}}&amp;after={{.Last}}" hx-trigger="every 3s" hx-target="this" hx-select="#pratliste" hx-swap="outerHTML" aria-live="polite">
 {{with .Lines}}<ul class="gruppeliste">{{range .}}
-<li class="grupperad"><span class="gruppenamn">{{.Name}}</span> <span class="pratord" lang="no">{{.Body}}</span> <span class="gruppetal">{{.When}}{{if .Matrix}} · Matrix{{end}}</span></li>{{end}}
+<li class="grupperad"><span class="gruppenamn">{{.Name}}</span> <span class="pratord" lang="no">{{.Body}}</span> <span class="gruppetal">{{.When}}{{if .Matrix}} · Matrix{{end}}{{if .SMS}} · SMS{{end}}</span></li>{{end}}
 </ul>{{else}}<p class="no-data">Nothing said yet.</p>{{end}}
 </div>{{end}}
 
@@ -675,6 +680,29 @@ and{{end}}
 <h2 class="section-title">Children you answer for</h2>
 {{template "folk" .}}
 </div>{{end}}
+{{/* Texts (sms.go): a number for you and for each child, and how
+     you want to hear about events. A number gets one text asking
+     first; nothing else goes there until it answers JA. */}}
+{{with .Texts}}<div class="content-section" id="sms">
+<h2 class="section-title">Texts</h2>
+{{template "err" $}}
+<div class="notat">
+<p class="merknad opplysing">For a phone without Matrix: questions about events come as texts, and you answer JA, NEI or KANSKJE.{{with .Number}} Texts come from <b>{{.}}</b>.{{end}} Reply STOPP any time to stop them.</p>
+</div>
+{{range .People}}<form class="setningsskjema" method="post" action="/you/sms">{{template "csrf" $.CSRF}}<input type="hidden" name="person" value="{{.Person}}">
+<p class="setning">{{.Name}} mobile number is
+<input type="tel" name="phone" class="felt" autocomplete="tel" value="{{.Phone}}" placeholder="912 34 567" aria-label="{{.Name}} mobile number">, and questions come by
+<select name="channel" class="felt" aria-label="How questions come">
+<option value="matrix"{{if eq .Channel "matrix"}} selected{{end}}>Matrix only</option>
+<option value="sms"{{if eq .Channel "sms"}} selected{{end}}>SMS</option>
+<option value="both"{{if eq .Channel "both"}} selected{{end}}>SMS and Matrix</option>
+</select>.
+<button class="btn">Save</button></p>
+{{if eq .State "asked"}}<p class="merknad">A text went to {{.Phone}}. Texts start when it answers JA.</p>
+{{else if eq .State "on"}}<p class="merknad">Texts go to {{.Phone}}, since {{.Since.Format "2 Jan 2006"}}.</p>
+{{else if eq .State "stopped"}}<p class="merknad">{{.Phone}} answered STOPP on {{.Since.Format "2 Jan 2006"}}, so no texts go there. Text START from it to have them again.</p>{{end}}
+</form>{{end}}
+</div>{{end}}
 {{/* Your own Matrix account (link.go): a code goes to it from the
      bot, and you type the code here. */}}
 {{with .Matrix}}<div class="content-section">
@@ -696,6 +724,48 @@ and{{end}}
 <div class="content-section">
 <form method="post" action="/signout">{{template "csrf" .CSRF}}<button class="btn">Sign out</button></form>
 </div>
+</div>
+</div>
+{{template "foot" .}}{{end}}
+
+{{/* -dev only: the outbox and what came in (smspage.go), and a text
+     from any number, as if a phone sent it. */}}
+{{define "smsdev"}}{{template "head" .}}
+<div class="heimeoppsett">
+<div class="heimespalte">
+<div class="heimehovud">
+<h1 class="page-title">Texts</h1>
+<p class="briefing">What went out to phones, and what came back. No phone needed: the fake gateway sends everything at once.</p>
+</div>
+{{template "err" .}}
+<div class="content-section">
+<h2 class="section-title">Text in</h2>
+<form class="setningsskjema" method="post" action="/dev/sms">{{template "csrf" .CSRF}}
+<p class="setning">From
+<input type="tel" name="from" class="felt" required value="{{.From}}" placeholder="+47 912 34 567" aria-label="From">
+comes
+<input type="text" name="text" class="felt" required autocomplete="off" placeholder="ja" aria-label="Text">.
+<button class="btn-primary">Send in</button></p>
+</form>
+</div>
+<div class="content-section">
+<h2 class="section-title">Out</h2>
+{{with .Out}}<ul class="gruppeliste tekstliste">{{range .}}
+<li class="grupperad"><span class="gruppenamn">{{.To}} · {{.Name}}</span> <span class="pratord">{{.Text}}</span> <span class="gruppetal">{{.At}} · {{.Why}} · {{.Parts}} {{if eq .Parts 1}}part{{else}}parts{{end}} · <b>{{.Status}}</b></span></li>{{end}}
+</ul>{{else}}<p class="no-data">Nothing yet. Put a number on your own page, and answer the text it gets here.</p>{{end}}
+</div>
+<div class="content-section">
+<h2 class="section-title">In</h2>
+{{with .In}}<ul class="gruppeliste tekstliste">{{range .}}
+<li class="grupperad"><span class="gruppenamn">{{.To}}{{with .Name}} · {{.}}{{end}}</span> <span class="pratord">{{.Text}}</span> <span class="gruppetal">{{.At}} · <b>{{.Status}}</b></span></li>{{end}}
+</ul>{{else}}<p class="no-data">Nothing yet.</p>{{end}}
+</div>
+{{with .Devices}}<div class="content-section">
+<h2 class="section-title">Gateway phones</h2>
+<ul class="gruppeliste">{{range .}}
+<li class="grupperad"><span class="gruppenamn">{{.Name}}</span> <span class="gruppetal">last asked {{.At}}</span></li>{{end}}
+</ul>
+</div>{{end}}
 </div>
 </div>
 {{template "foot" .}}{{end}}

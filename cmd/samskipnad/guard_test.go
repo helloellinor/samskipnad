@@ -32,7 +32,8 @@ func newSite(t *testing.T) *site {
 	ses.sec = sec
 	pk, _ := newPasskeys("", "")
 	files, _ := newFiles(t.TempDir())
-	app := &App{s: s, ses: ses, pk: pk, sec: sec, files: files}
+	app := &App{s: s, ses: ses, pk: pk, sec: sec, files: files,
+		sms: newSMS(s)}
 	mux := routes(s, false, ses)
 	app.allRoutes(mux)
 	srv := httptest.NewServer(&Guard{ses: ses, next: mux})

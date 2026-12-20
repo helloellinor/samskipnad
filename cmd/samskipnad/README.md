@@ -476,7 +476,7 @@ account from the group's Space, its chat and its events' rooms.
 Replies and reactions work in every client, which custom state
 events do not; the RSVP state event (`…rsvp`, keyed by the member's
 puppet) is still written, by the mirror, from the log. Reply words
-are the same ones an SMS answer will use later.
+are the same ones an SMS answer uses (below).
 
 **No echo, no doubles.** Everything Samskipnad writes comes back to
 it from the homeserver. Events from the bot or a puppet are dropped.
@@ -495,6 +495,87 @@ minute apart; the group's later entries wait behind it. So the two
 can start in any order. A refusal is no reason to wait: that entry
 is written down as failed and the copy goes on.
 
+## Texts (SMS)
+
+Since 2026-12-19, for members with an ordinary phone (`sms.go`,
+`smsgateway.go`, `smspage.go`). A spare Android phone with a prepaid
+SIM (Telia's network) carries the texts. It runs a small gateway app
+that dials out to Samskipnad over HTTPS; its whole contract is
+`docs/sms-gateway.md`.
+
+    go run ./cmd/samskipnad -dev        # a fake gateway; see /dev/sms
+    samskipnad -log groups.jsonl -sms-add-device pixel   # a token
+    samskipnad -log groups.jsonl -sms phone -sms-number +4791234567
+
+**Numbers.** On `/you`, a member gives a mobile number (E.164; eight
+digits alone are Norwegian) and how questions should come: Matrix
+only, SMS, or both. A parent does the same for each child, and gets
+the child's questions on their own phone anyway. Numbers stay out of
+the log, which is copied to Matrix: they sit with everything else
+about texts in `<log>.sms.jsonl`, a journal of its own.
+
+**Consent.** A new number gets one text: "Ola asked for texts …
+Reply JA to agree, or STOPP to never be asked again." Nothing else
+goes to it for that person until the phone answers JA (or START), so
+nobody can sign up a number they cannot read, as with Matrix
+accounts. Asked again at most once an hour.
+
+**STOPP and START.** STOPP (or STOP, AVSLUTT, UNSUBSCRIBE), the
+whole text, stops all texts to that number, whoever it belongs to,
+and takes back what was waiting to go. START turns them on again,
+and questions not yet sent come. One confirmation each; a second
+STOPP gets none. All of it is in the journal, with the text it came
+from.
+
+**Questions.** As the bot asks in Matrix: for each sitting not yet
+begun, a single event at once and a weekly one about a week ahead.
+Everyone asked gets one, guardians on behalf of their children, one
+text per phone; people who have answered already are left out. At a
+booking or a drop-in only those who said yes to the series before are
+asked, as only they are in its Matrix room. Each event gets a short
+code the first time (the title's first letter and a number: `T2`):
+
+    Training, Tue 22 Dec 17:30, Example Arena, pitch 1. Aksel and
+    Emil: coming? Reply JA, NEI or KANSKJE T2.
+
+The place goes, then the title is cut, to keep it to one text.
+
+**Answers.** JA, NEI, KANSKJE (and yes, no, maybe: `parseAnswer`,
+as in Matrix), with the code anywhere in the text, and a child's
+first name (`ja T2 Emil`). Without a code, it is for the only
+question open; with several open, a reply asks which. The answer is
+checked like any other (`answersFor`, Store.check), and a short
+reply says what was written down: "OK: Emil, coming to Training,
+Tue 22 Dec." or "Not taken: …".
+
+**Talk.** Any other text from a member goes into the chat of the
+event the number was last asked about (two weeks back at most), or
+of the event whose code it starts with, or else of their group if
+they have only one. It carries the gateway's id (`"sms"` in the log
+entry, never the number), is marked SMS on the page, and goes to
+Matrix as the person's puppet with "(SMS)" in front.
+
+**Strangers.** A text from a number nobody confirmed changes nothing
+and gets nothing back. Only the number and what was done are kept,
+not the words.
+
+**Limits.** At most `-sms-rate` texts to the gateway in any window
+(30 per 30 minutes by default, Android's own limit) and
+`-sms-day-cap` SMS parts a day (200), counted as the phone network
+counts them: 160 characters, or 70 with a letter outside GSM-7
+(æøå are in it). Over a limit, texts wait; a question whose sitting
+has begun by then is dropped. Answers to STOPP and START go first.
+
+**Twice is once.** A text that comes in is known by device and the
+gateway's id, so sending it again changes nothing, even after a
+restart; a chat line is refused by the log itself the second time.
+A text handed to the phone and not reported within ten minutes is
+handed out again with the same id, and the app sends an id once. A
+late or repeated status report changes nothing.
+
+One `Gateway` interface (Routes, Run) holds the phone, the fake, and
+later Twilio or a Norwegian aggregator.
+
 ## Not done
 
 Nothing goes to the fediverse: no HTTP signatures, no inbox.
@@ -504,6 +585,16 @@ Matrix both ways: pictures, files, edits and deletions of messages
 in Matrix are not taken into the log. An RSVP state event written in
 a client by hand (devtools) is not read; only replies and reactions
 are.
+
+Texts: the Android gateway app itself is not built. The texts are
+English with the Norwegian keywords, waiting for English, bokmål and
+Nynorsk. An organizer cannot add a member by number alone (a member
+without a web browser still needs someone to sign them up). Chat,
+reminders and payment requests do not go out as texts, and the
+channel "SMS" does not yet keep the Matrix account out of rooms. No
+page shows the gateway phone's health outside `-dev`, and a device
+token is taken away by hand. A sender's number is trusted as the
+network gives it.
 
 The screens: passkeys have only been tested with a software key in
 `passkey_test.go`, not yet with a real phone. A passkey cannot be
