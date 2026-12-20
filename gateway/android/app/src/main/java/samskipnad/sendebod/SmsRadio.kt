@@ -1,4 +1,4 @@
-package samskipnad.sms
+package samskipnad.sendebod
 
 // Sending through the phone's own SmsManager, as Kommunikator's
 // Telefonlogg.sendSms does, but with a sent and a delivery
@@ -42,7 +42,7 @@ class SmsRadio(private val c: Context) : Radio {
     private fun result(kind: String, id: String, attempt: Int,
         part: Int): PendingIntent {
         val i = Intent(c, SmsResults::class.java).setAction(kind)
-            .setData(Uri.Builder().scheme("samskipnad-sms")
+            .setData(Uri.Builder().scheme("sendebod")
                 .authority(kind.substringAfterLast('.'))
                 .appendPath(id).appendPath(attempt.toString())
                 .appendPath(part.toString()).build())
@@ -91,8 +91,8 @@ class SmsResults : BroadcastReceiver() {
     }
 
     companion object {
-        const val SENT = "samskipnad.sms.SENT"
-        const val DELIVERED = "samskipnad.sms.DELIVERED"
+        const val SENT = "samskipnad.sendebod.SENT"
+        const val DELIVERED = "samskipnad.sendebod.DELIVERED"
 
         /** The name of an SmsManager result, as the platform has it. */
         fun name(code: Int): String = SmsManager::class.java.fields

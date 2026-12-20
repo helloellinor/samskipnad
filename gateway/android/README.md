@@ -1,6 +1,7 @@
-# Samskipnad SMS (working name)
+# Sendebod
 
-The Android app that makes a spare phone Samskipnad's SMS gateway.
+Nynorsk for "messenger" (*senda*, to send, and Old Norse *boð*, a
+message). The Android app that makes a spare phone Samskipnad's SMS gateway.
 Members with an ordinary phone get texts about events and answer by
 SMS; this phone, with a prepaid SIM, carries both ways. It always
 dials out to the server over HTTPS and never listens, so it works on
@@ -20,11 +21,11 @@ are in [docs/sms-gateway.md](../../docs/sms-gateway.md).
 
 1. On the server: `samskipnad -log /path/to/groups.jsonl
    -sms-add-device pixel`. It prints a token, `sgw_…`, once.
-2. On the phone, open the app. Type the server's address
+2. On the phone, open Sendebod. Type the server's address
    (`https://…`) and the token, or copy both in one go and tap
    **Paste**; it finds them in whatever was copied. A link
-   `samskipnad-sms://pair?url=…&token=…` opened on the phone fills
-   them in too.
+   `sendebod://pair?url=…&token=…` opened on the phone fills them
+   in too.
 3. Tap **Pair**, then **Allow texts** and **Allow running in the
    background**. The screen says *Paired*, and *Last contact* starts
    counting within half a minute.
@@ -41,7 +42,7 @@ logs it. To take a lost phone's token away, see the server's doc.
 
 - A prepaid SIM with texts on it, and mobile data or Wi-Fi.
 - Keep it on a charger: a charging phone never dozes.
-- Settings → Apps → Samskipnad SMS → Battery → **Unrestricted** (the
+- Settings → Apps → Sendebod → Battery → **Unrestricted** (the
   app's own button asks for the same).
 - Android asks before any app sends its 31st text in 30 minutes. Lift
   that once, from a Mac with `adb` and USB debugging on:
@@ -71,7 +72,7 @@ meant for the Play Store.)
 
 - A foreground service (type `remoteMessaging`) runs two loops: the
   long poll, and the queue of calls to the server. Its notification
-  says *Carrying texts for Samskipnad*.
+  says *Sendebod carries texts for Samskipnad*.
 - Texts that come in are written to the phone's queue before anything
   else, then sent with backoff (1 s, 2 s, 4 s, … 5 min), oldest first,
   until the server has them. The queue is a file, so a restart loses

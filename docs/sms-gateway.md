@@ -16,8 +16,8 @@ listens for connections, so it can sit on mobile data behind any NAT.
  POST /api/sms/v1/inbox            ───────▶   a text came in
 ```
 
-The app that does this is in `gateway/android/` (its README says
-how to pair a phone and set it up).
+The app that does this is Sendebod, in `gateway/android/` (its
+README says how to pair a phone and set it up).
 
 Server side: `cmd/samskipnad/smsgateway.go` (the HTTP part) and
 `cmd/samskipnad/sms.go` (what the texts mean). A test that walks the

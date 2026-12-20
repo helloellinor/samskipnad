@@ -1,4 +1,4 @@
-package samskipnad.sms
+package samskipnad.sendebod
 
 // The one screen. Not paired: two fields, Paste and Pair. Paired:
 // the last word from the server, today's counts, the last errors,
@@ -77,7 +77,7 @@ class MainActivity : Activity() {
         show()
     }
 
-    /** A pairing link, samskipnad-sms://pair?url=…&token=…, fills in. */
+    /** A pairing link, sendebod://pair?url=…&token=…, fills in. */
     private fun fill(i: Intent?) {
         val data = i?.data?.toString() ?: return
         if (app.pairing.paired) return

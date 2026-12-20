@@ -1,4 +1,4 @@
-package samskipnad.sms
+package samskipnad.sendebod
 
 // Texts coming in. SMS_RECEIVED reaches every app holding
 // RECEIVE_SMS, even when it is not running; the default SMS app gets

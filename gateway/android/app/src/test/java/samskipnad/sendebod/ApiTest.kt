@@ -1,4 +1,4 @@
-package samskipnad.sms
+package samskipnad.sendebod
 
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -137,7 +137,7 @@ class ApiTest {
         assertEquals("https://samskipnad.example.org" to "sgw_Zx4-ab_C",
             Pairing.parse(printed))
         assertEquals("http://10.0.2.2:8101" to "sgw_x",
-            Pairing.parse("samskipnad-sms://pair?url=" +
+            Pairing.parse("sendebod://pair?url=" +
                 "http%3A%2F%2F10.0.2.2%3A8101&token=sgw_x"))
         assertEquals(null to "sgw_y", Pairing.parse("sgw_y"))
     }

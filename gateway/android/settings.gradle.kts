@@ -4,5 +4,5 @@ pluginManagement {
 dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
-rootProject.name = "samskipnad-sms"
+rootProject.name = "sendebod"
 include(":app")

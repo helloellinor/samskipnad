@@ -1,4 +1,4 @@
-package samskipnad.sms
+package samskipnad.sendebod
 
 /** Waits between tries: 1 s, 2 s, 4 s, … at most 5 minutes. */
 object Backoff {

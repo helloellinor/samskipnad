@@ -1,4 +1,4 @@
-package samskipnad.sms
+package samskipnad.sendebod
 
 // Getting back up. Boot and app updates start the service again, as
 // Kommunikator's StartMottakar does. WorkManager is the watchdog:

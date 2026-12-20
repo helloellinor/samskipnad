@@ -1,4 +1,4 @@
-package samskipnad.sms
+package samskipnad.sendebod
 
 // The work itself, without Android: poll the outbox and send what
 // comes; make the calls the queue holds. GatewayService runs it in a
