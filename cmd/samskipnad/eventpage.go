@@ -295,9 +295,10 @@ func (a *App) eventCal(w W, r R) {
 	me, _ := a.me(r)
 	key := r.PathValue("key")
 	var body string
+	base := a.pk.originOf(r)
 	a.s.Read(func(st State, _ []Entry) {
 		if o, ok := see(st, key, me.ID); ok {
-			body = eventICS(o, baseURL(r))
+			body = eventICS(o, base)
 		}
 	})
 	if body == "" {
