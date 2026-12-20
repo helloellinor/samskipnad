@@ -136,7 +136,8 @@ func TestGuardWantsToken(t *testing.T) {
 		"/where/camp", "/papers/camp", "/ask/camp", "/reply/camp",
 		"/join/x", "/you/ical", "/you/recovery-codes", "/g/g12/ical",
 		"/account-recovery", "/gjenoppretting", "/passkey/challenge",
-		"/passkey/new", "/passkey/signin"}
+		"/passkey/new", "/passkey/signin", "/chat?e=match",
+		"/prat?e=match"}
 	for _, path := range routes {
 		for name, tok := range map[string]string{
 			"no": "", "ola's": olaTok, "a made-up": "abc"} {

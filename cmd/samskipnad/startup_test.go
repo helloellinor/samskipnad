@@ -38,7 +38,7 @@ func (g *gate) ServeHTTP(w W, r R) {
 
 // copyTo mirrors the demo log to a fake homeserver behind a gate, and
 // waits until it is done.
-func copyTo(t *testing.T, g *gate, hs *fakeHS, up func()) *Mirror {
+func copyTo(t *testing.T, g *gate, up func()) *Mirror {
 	s := NewStore()
 	if err := seed(s); err != nil {
 		t.Fatal(err)
@@ -60,7 +60,8 @@ func copyTo(t *testing.T, g *gate, hs *fakeHS, up func()) *Mirror {
 }
 
 // what sums up a homeserver: rooms by alias, messages, state, and
-// invites asked for.
+// who was invited where. An entry tried again may ask an invite
+// twice, which changes nothing, so invites count once.
 func (f *fakeHS) what() [4]int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -68,7 +69,11 @@ func (f *fakeHS) what() [4]int {
 	for _, tl := range f.rooms {
 		msgs += len(tl)
 	}
-	return [4]int{len(f.aliases), msgs, len(f.state), len(f.invites)}
+	invited := map[string]bool{}
+	for _, k := range f.invites {
+		invited[k] = true
+	}
+	return [4]int{len(f.aliases), msgs, len(f.state), len(invited)}
 }
 
 // The registration heim's install.sh writes gives Samskipnad the
@@ -110,12 +115,12 @@ func TestRegistrationTemplate(t *testing.T) {
 // got to. It ends where a copy with the homeserver up all along ends.
 func TestHomeserverLate(t *testing.T) {
 	want := newFakeHS()
-	copyTo(t, &gate{h: want}, want, func() {})
+	copyTo(t, &gate{h: want}, func() {})
 
 	got := newFakeHS()
 	g := &gate{h: got, blipAt: 150}
 	g.down.Store(true)
-	copyTo(t, g, got, func() {
+	copyTo(t, g, func() {
 		// Up once the app has knocked a few times.
 		for g.tried.Load() < 3 {
 			time.Sleep(time.Millisecond)

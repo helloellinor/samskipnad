@@ -909,6 +909,21 @@ func TestChatOnThePage(t *testing.T) {
 			t.Error("amir wrote in the party chat")
 		}
 	})
+	// /prat is the same chat under its Norwegian name: the same
+	// lines, the same rules, no redirect.
+	_, chat := do("ola", "GET", "/chat?e=match", nil)
+	code, prat := do("ola", "GET", "/prat?e=match", nil)
+	if code != 200 || prat != chat {
+		t.Errorf("/prat reads otherwise: %d", code)
+	}
+	code, body = do("ola", "POST", "/prat?e=match",
+		url.Values{"body": {"Takk, Sofie."}})
+	if code != 200 || !strings.Contains(body, "Takk, Sofie.") {
+		t.Errorf("say at /prat: %d", code)
+	}
+	if code, _ := do("amir", "GET", "/prat?e=party", nil); code != 404 {
+		t.Errorf("amir reads the party chat at /prat: %d", code)
+	}
 }
 
 func TestParseAnswer(t *testing.T) {

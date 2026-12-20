@@ -119,8 +119,11 @@ func (a *App) routes(mux *http.ServeMux) {
 	h("POST /reply/{key...}", a.reply)
 	h("GET /f/{sum}", a.serveFile)
 	h("GET /ics/{key...}", a.eventCal)
-	h("GET /chat", a.chatLines)
-	h("POST /chat", a.chatSay)
+	// The chat answers at both names, like recovery (recover.go).
+	for _, p := range []string{"/chat", "/prat"} {
+		h("GET "+p, a.chatLines)
+		h("POST "+p, a.chatSay)
+	}
 	h("POST /you/matrix", a.linkMatrix)
 	// The script that makes and uses passkeys (passkey.js).
 	// Our own scripts: passkeys, and the section mark in the header.
