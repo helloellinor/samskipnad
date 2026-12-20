@@ -129,6 +129,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	pk.sayElsewhere()
 	// Papers live beside the log; a log in memory gets a temporary
 	// folder.
 	filesDir := filepath.Join(os.TempDir(), "samskipnad-files")

@@ -65,6 +65,16 @@ holds it. Under someone else's name (`bitraf.no/maallaget`) people
 would make new passkeys after a move. That is one more reason for
 the readable group addresses in "Not done".
 
+This happened on 2026-12-19: the only passkey was made at
+`matrix.tail3b07b9.ts.net:10000`, and at the new address the
+browser had none to offer. "Sign in" in the header then said
+nothing at all. Now every sign-in failure is written in plain words
+under the button that was pressed (`passkey.js`, `say`), the server
+logs each refused sign-in with its reason, each passkey is kept
+with the site name it was made for, and the app says at start how
+many it keeps for another name (`sayElsewhere`). The tests are in
+`signin_test.go`.
+
 ### Safe enough for strangers (2026-12-19)
 
 - **Forged requests** (`guard.go`). Every POST passes a guard in

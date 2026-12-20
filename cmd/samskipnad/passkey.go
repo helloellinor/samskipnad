@@ -34,7 +34,9 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/url"
@@ -50,7 +52,36 @@ type credential struct {
 	Key  string    `json:"key"` // its public key, SPKI DER, base64url
 	Alg  int       `json:"alg"` // COSE: -7 ES256, -8 EdDSA, -257 RS256
 	Made time.Time `json:"made"`
+	// RP is the site name it was made for. Only there will a browser
+	// offer it; those made before 2026-12-20 have none written.
+	RP string `json:"rp,omitempty"`
 }
+
+// What a person is told when a passkey does not let them in: plain
+// words, and what to do next. A browser offers a passkey only at the
+// address it was made at, so one made at an old address is never
+// offered here; that is the first thing to say.
+const (
+	saidUnknown = "This site does not know that passkey. A passkey " +
+		"works only at the address where it was made. If you made " +
+		"yours somewhere else, make a new one here."
+	saidElsewhere = "That passkey belongs to another address. Make " +
+		"a new one here."
+	saidTooLate = "That took too long. Try again."
+	saidNoMatch = "That passkey did not work here. Try again, or " +
+		"make a new one."
+	saidTooMany  = "Too many tries. Wait a minute."
+	saidNotKept  = "The passkey could not be kept. Try again later."
+	saidNotKnown = "This kind of passkey does not work here. Try " +
+		"another device."
+)
+
+// Why clientData refuses, for the log and for the words above.
+var (
+	errTooLate   = errors.New("challenge unknown, used or too old")
+	errElsewhere = errors.New("made for another origin")
+	errKind      = errors.New("not the act asked for")
+)
 
 type issued struct {
 	user  string // the person a new passkey may be made for
@@ -168,17 +199,71 @@ func (p *Passkeys) clientData(r R, raw []byte, kind string) (string, error) {
 		Origin    string `json:"origin"`
 	}
 	if json.Unmarshal(raw, &cd) != nil {
-		return "", errors.New("clientData")
+		return "", errKind
 	}
 	p.mu.Lock()
 	is, ok := p.issued[cd.Challenge]
 	delete(p.issued, cd.Challenge)
 	p.mu.Unlock()
-	if cd.Type != kind || cd.Origin != p.originOf(r) || !ok ||
-		time.Now().After(is.until) {
-		return "", errors.New("challenge or origin")
+	switch {
+	case cd.Origin != p.originOf(r):
+		return "", fmt.Errorf("%w: %q", errElsewhere, cd.Origin)
+	case cd.Type != kind:
+		return "", errKind
+	case !ok || time.Now().After(is.until):
+		return "", errTooLate
 	}
 	return is.user, nil
+}
+
+// sayElsewhere writes in the log, at start, how many passkeys kept
+// here were made under another site name (a move, or a new -origin).
+// Nobody can sign in with those here; they need new ones.
+func (p *Passkeys) sayElsewhere() {
+	if p.origin == "" {
+		return // the site name is known only from each request
+	}
+	u, err := url.Parse(p.origin)
+	if err != nil {
+		return
+	}
+	if n, names := p.elsewhere(u.Hostname()); n > 0 {
+		log.Printf("%d passkeys here were made for %s, not %s: "+
+			"they cannot sign in here; their people need new ones",
+			n, strings.Join(names, ", "), u.Hostname())
+	}
+}
+
+// said is what a person is told when clientData refuses.
+func said(err error) string {
+	switch {
+	case errors.Is(err, errElsewhere):
+		return saidElsewhere
+	case errors.Is(err, errTooLate):
+		return saidTooLate
+	}
+	return saidNoMatch
+}
+
+// elsewhere counts the passkeys kept here that were made for another
+// site name than this one's: no browser will offer them here. main
+// says so when it starts.
+func (p *Passkeys) elsewhere(rp string) (n int, names []string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	seen := map[string]bool{}
+	for _, cs := range p.creds {
+		for _, c := range cs {
+			if c.RP != "" && c.RP != rp {
+				n++
+				if !seen[c.RP] {
+					seen[c.RP] = true
+					names = append(names, c.RP)
+				}
+			}
+		}
+	}
+	return n, names
 }
 
 // allow counts a request from the address and says whether it is
@@ -293,8 +378,7 @@ func readBody(w W, r R, v any) bool {
 
 func (a *App) pkChallenge(w W, r R) {
 	if !a.pk.allow(r) {
-		http.Error(w, "Too many tries. Wait a minute.",
-			http.StatusTooManyRequests)
+		http.Error(w, saidTooMany, http.StatusTooManyRequests)
 		return
 	}
 	me, ok := a.me(r)
@@ -325,14 +409,17 @@ func (a *App) pkNew(w W, r R) {
 		return
 	}
 	user, err := a.pk.clientData(r, cd, "webauthn.create")
-	if err != nil || user != in.User {
-		http.Error(w, "The passkey came too late. Try again.",
-			http.StatusBadRequest)
+	if err == nil && user != in.User {
+		err = errTooLate
+	}
+	if err != nil {
+		log.Printf("passkey not made: %v", err)
+		http.Error(w, said(err), http.StatusBadRequest)
 		return
 	}
 	if _, err := x509.ParsePKIXPublicKey(key); err != nil {
-		http.Error(w, "This kind of passkey is not known here.",
-			http.StatusBadRequest)
+		log.Printf("passkey not made: alg %d: %v", in.Alg, err)
+		http.Error(w, saidNotKnown, http.StatusBadRequest)
 		return
 	}
 	me, signedIn := a.me(r)
@@ -356,10 +443,11 @@ func (a *App) pkNew(w W, r R) {
 			return
 		}
 	}
-	c := credential{ID: in.ID, Key: in.Key, Alg: in.Alg, Made: time.Now()}
+	c := credential{ID: in.ID, Key: in.Key, Alg: in.Alg,
+		Made: time.Now(), RP: a.pk.rpID(r)}
 	if err := a.pk.add(me.ID, c); err != nil {
-		http.Error(w, "The passkey could not be kept.",
-			http.StatusInternalServerError)
+		log.Printf("passkey for %s not kept: %v", me.ID, err)
+		http.Error(w, saidNotKept, http.StatusInternalServerError)
 		return
 	}
 	a.signedIn(w, me.ID)
@@ -375,23 +463,31 @@ func (a *App) pkSignIn(w W, r R) {
 	if !readBody(w, r, &in) {
 		return
 	}
+	// Every refusal goes in the log with its reason: the person sees
+	// only plain words, and the log is where to look afterwards.
+	refuse := func(why error, words string) {
+		log.Printf("passkey sign-in refused (person %q): %v",
+			in.User, why)
+		http.Error(w, words, http.StatusUnauthorized)
+	}
 	cred, known := a.pk.find(in.User, in.ID)
 	cd, e1 := base64.RawURLEncoding.DecodeString(in.ClientDataJSON)
 	ad, e2 := base64.RawURLEncoding.DecodeString(in.AuthenticatorData)
 	sig, e3 := base64.RawURLEncoding.DecodeString(in.Signature)
-	if !known || e1 != nil || e2 != nil || e3 != nil {
-		http.Error(w, "This passkey is not known here.",
-			http.StatusUnauthorized)
+	if err := errors.Join(e1, e2, e3); err != nil {
+		refuse(err, saidNoMatch)
 		return
 	}
 	if _, err := a.pk.clientData(r, cd, "webauthn.get"); err != nil {
-		http.Error(w, "The passkey came too late. Try again.",
-			http.StatusUnauthorized)
+		refuse(err, said(err))
+		return
+	}
+	if !known {
+		refuse(errors.New("no such passkey kept here"), saidUnknown)
 		return
 	}
 	if err := verifyAssertion(cred, a.pk.rpID(r), ad, cd, sig); err != nil {
-		http.Error(w, "The passkey did not match.",
-			http.StatusUnauthorized)
+		refuse(err, saidNoMatch)
 		return
 	}
 	a.signedIn(w, in.User)
