@@ -186,3 +186,58 @@ func TestCodeShape(t *testing.T) {
 		seen[c] = true
 	}
 }
+
+// The server's own codes (-recovery-codes-for): for someone with no
+// passkey that works here, made while the server is stopped, used on
+// the page as any other code.
+func TestCodesFor(t *testing.T) {
+	st := newSite(t)
+	logPath := t.TempDir() + "/grupper.jsonl"
+	free := "127.0.0.1:1" // nothing answers there
+
+	var out strings.Builder
+	if err := codesFor(st.app.s, "", free, "ola", &out); err == nil {
+		t.Error("made codes with no log to keep them beside")
+	}
+	if err := codesFor(st.app.s, logPath, free, "nobody",
+		&out); err == nil {
+		t.Error("made codes for nobody")
+	}
+	// A server that runs would write over them.
+	busy := strings.TrimPrefix(st.srv.URL, "http://")
+	if err := codesFor(st.app.s, logPath, busy, "ola",
+		&out); err == nil || !strings.Contains(err.Error(), "stop") {
+		t.Errorf("made codes with the server running: %v", err)
+	}
+	if _, err := os.Stat(logPath + ".secrets.json"); err == nil {
+		t.Fatal("a refusal wrote the codes file")
+	}
+
+	if err := codesFor(st.app.s, logPath, free, "ola",
+		&out); err != nil {
+		t.Fatal(err)
+	}
+	codes := regexp.MustCompile(codeRE).FindAllString(out.String(), -1)
+	if len(codes) != codesAtOnce ||
+		!strings.Contains(out.String(), "(ola)") {
+		t.Fatalf("printed:\n%s", out.String())
+	}
+
+	// The server starts again, reads them, and one lets Ola in.
+	sec, err := newSecrets(logPath + ".secrets.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.app.sec, st.app.ses.sec = sec, sec
+	laptop := st.visitor("")
+	res, _ := laptop.post("/account-recovery",
+		url.Values{"csrf": {laptop.token()}, "code": {codes[3]}})
+	if res.StatusCode != http.StatusSeeOther ||
+		res.Header.Get("Location") != "/you?back=1" {
+		t.Fatalf("recover: %d %s", res.StatusCode,
+			res.Header.Get("Location"))
+	}
+	if sec.CodesLeft("ola") != codesAtOnce-1 {
+		t.Errorf("%d codes left", sec.CodesLeft("ola"))
+	}
+}

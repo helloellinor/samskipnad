@@ -18,9 +18,56 @@ package main
 // against one limit, since it is kept by address (Passkeys.allow).
 
 import (
+	"errors"
+	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"strings"
+	"time"
 )
+
+// codesFor is the server's own way to hand someone codes (the flag
+// -recovery-codes-for): for a person who has no passkey that works
+// here any more and no codes, as after the move on 2026-12-19. It
+// prints a fresh set, as /you would show them, and any codes the
+// person had stop working.
+//
+// The running server keeps the codes in memory and writes them whole,
+// so it would write over these: it must be stopped first. If
+// something answers at addr, nothing is made.
+func codesFor(s *Store, logPath, addr, person string,
+	out io.Writer) error {
+	if logPath == "" {
+		return errors.New(
+			"-recovery-codes-for needs -log, to keep them")
+	}
+	if c, err := net.DialTimeout("tcp", addr, time.Second); err == nil {
+		c.Close()
+		return fmt.Errorf("something answers at %s: stop the server "+
+			"first, or it writes over the codes", addr)
+	}
+	var who Person
+	s.Read(func(st State, _ []Entry) { who = st.People[person] })
+	if who.ID == "" {
+		return fmt.Errorf("nobody has the id %q", person)
+	}
+	sec, err := newSecrets(logPath + ".secrets.json")
+	if err != nil {
+		return err
+	}
+	codes, err := sec.NewCodes(person)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "Recovery codes for %s (%s), shown once. Each "+
+		"works one time, at /account-recovery or /gjenoppretting:"+
+		"\n\n", who.Name, who.ID)
+	for _, c := range codes {
+		fmt.Fprintf(out, "\t%s\n", c)
+	}
+	return nil
+}
 
 // recovery is the recovery page under one of its names.
 type recovery struct {
