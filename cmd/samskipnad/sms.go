@@ -11,13 +11,16 @@ package main
 //     wants texts. Nothing else goes to that number for that person
 //     until the phone answers JA (or START), so nobody can sign up a
 //     number they cannot read, as with Matrix accounts (link.go).
-//   - each sitting's question, as the bot asks it in Matrix: to the
-//     people asked, and to the guardians of children asked, with a
-//     short code for the event (T1). At bookings and drop-ins only
-//     those who said yes to the series before are asked, as only
-//     they are in its Matrix room.
+//   - what the scheduler says (schedule.go): each sitting's question,
+//     nudges to those who have not answered, and a reminder to those
+//     coming; to the people themselves and to the guardians of
+//     children, one text per number, with a short code for the event
+//     (T1). At bookings and drop-ins only those who said yes to the
+//     series before are asked, as only they are in its Matrix room.
 //   - a short answer to each text that came in, and to STOPP and
 //     START.
+//
+// The words of every text are in texts.go.
 //
 // What comes in:
 //
@@ -62,16 +65,23 @@ const (
 )
 
 // What a text is for. It is also its place in line: an answer to
-// STOPP goes before a reply, a reply before a question.
+// STOPP goes before a reply, a reply before a reminder, and the
+// sooner a scheduler's text is about a sitting, the sooner it goes.
 const (
 	whyStop    = "stop"    // the confirmation of STOPP or START
 	whyReply   = "reply"   // the answer to a text that came in
 	whyConsent = "consent" // asking a number whether it wants texts
-	whyInvite  = "invite"  // a sitting's question
+	whyRemind  = jobRemind // to those coming, hours before
+	whyNudge   = jobNudge  // to those who have not answered
+	whyInvite  = jobAsk    // a sitting's question
 )
 
 var whyOrder = map[string]int{whyStop: 0, whyReply: 1, whyConsent: 2,
-	whyInvite: 3}
+	whyRemind: 3, whyNudge: 4, whyInvite: 5}
+
+// answerable: a text of these kinds can be answered JA, NEI, KANSKJE.
+var answerable = map[string]bool{whyInvite: true, whyNudge: true,
+	whyRemind: true}
 
 // What becomes of a text going out. A gateway reports the last three
 // of the first five.
@@ -113,7 +123,8 @@ const openFor = 14 * 24 * time.Hour
 //	stop     Phone said STOPP (ID: the text)
 //	start    Phone said START (ID: the text)
 //	out      a text queued: ID, Phone, Person, Why, Text, Event, Occ,
-//	         Parts, Until
+//	         Parts, Until; Step for a nudge or reminder (schedule.go),
+//	         About: whom a JA, NEI or KANSKJE alone is for
 //	status   what became of text ID; Device, Text (the gateway's word)
 //	in       a text came in: ID (device/its id), Phone, Person and
 //	         Text if the number is known; Status says what it became
@@ -133,6 +144,8 @@ type smsRec struct {
 	Text    string    `json:"text,omitempty"`
 	Event   string    `json:"event,omitempty"`
 	Occ     string    `json:"occ,omitempty"`
+	Step    string    `json:"step,omitempty"`
+	About   []string  `json:"about,omitempty"`
 	Code    string    `json:"code,omitempty"`
 	Parts   int       `json:"parts,omitempty"`
 	Until   time.Time `json:"until,omitzero"`
@@ -150,7 +163,8 @@ type smsPerson struct {
 // smsOut is a text going out.
 type smsOut struct {
 	ID, Phone, Person, Why, Text string
-	Event, Occ                   string
+	Event, Occ, Step             string
+	About                        []string
 	Parts                        int
 	At, Until                    time.Time
 	Status, Device, Detail       string
@@ -209,7 +223,7 @@ type SMS struct {
 	stopped  map[string]time.Time // number -> when it said STOPP
 	outs     []*smsOut
 	byID     map[string]*smsOut
-	asked    map[string]bool // person + " " + occurrence
+	done     map[string]bool // job key + " " + person (doneKey)
 	inbox    map[string]bool // device + "/" + the gateway's id
 	codes    map[string]string
 	codeEv   map[string]string
@@ -218,7 +232,12 @@ type SMS struct {
 	handed   []time.Time          // hand-outs, oldest first
 	dayParts map[string]int       // Oslo day -> parts handed out
 	wake     chan struct{}        // closed when the outbox grows
-	kick     chan struct{}        // the store changed; ask again
+	kick     chan struct{}        // a number changed; ask again
+}
+
+// doneKey: one text queued for one job, to one person.
+func doneKey(why, step, occ, person string) string {
+	return jobKey(why, step, occ) + " " + person
 }
 
 func newSMS(s *Store) *SMS {
@@ -226,7 +245,7 @@ func newSMS(s *Store) *SMS {
 		people:   map[string]*smsPerson{},
 		stopped:  map[string]time.Time{},
 		byID:     map[string]*smsOut{},
-		asked:    map[string]bool{},
+		done:     map[string]bool{},
 		inbox:    map[string]bool{},
 		codes:    map[string]string{},
 		codeEv:   map[string]string{},
@@ -306,8 +325,10 @@ func (x *SMS) apply(r smsRec) {
 			if o.Phone == r.Phone && o.Status == smsQueued &&
 				o.Why != whyStop {
 				o.Status = smsCancelled
-				// Never asked, so asked again after START.
-				delete(x.asked, o.Person+" "+o.Occ)
+				// Never sent, so sent after START, if
+				// still due.
+				delete(x.done, doneKey(o.Why, o.Step,
+					o.Occ, o.Person))
 			}
 		}
 	case "start":
@@ -315,14 +336,14 @@ func (x *SMS) apply(r smsRec) {
 	case "out":
 		o := &smsOut{ID: r.ID, Phone: r.Phone, Person: r.Person,
 			Why: r.Why, Text: r.Text, Event: r.Event, Occ: r.Occ,
-			Parts: r.Parts, At: r.At, Until: r.Until,
-			Status: smsQueued, seq: len(x.outs)}
+			Step: r.Step, About: r.About, Parts: r.Parts, At: r.At,
+			Until: r.Until, Status: smsQueued, seq: len(x.outs)}
 		x.outs = append(x.outs, o)
 		x.byID[o.ID] = o
-		switch r.Why {
-		case whyInvite:
-			x.asked[r.Person+" "+r.Occ] = true
-		case whyConsent:
+		switch {
+		case answerable[r.Why]:
+			x.done[doneKey(r.Why, r.Step, r.Occ, r.Person)] = true
+		case r.Why == whyConsent:
 			if p := x.people[r.Person]; p != nil {
 				p.Asked = r.At
 			}
@@ -349,7 +370,6 @@ func (x *SMS) apply(r smsRec) {
 }
 
 func osloDay(t time.Time) string {
-	oslo, _ := time.LoadLocation("Europe/Oslo")
 	return t.In(oslo).Format("2006-01-02")
 }
 
@@ -430,6 +450,17 @@ func (x *SMS) View(person string) smsView {
 	return v
 }
 
+// Channel is how a person wants to hear about events: chanMatrix
+// unless they chose otherwise.
+func (x *SMS) Channel(person string) string {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	if p := x.people[person]; p != nil {
+		return p.Channel
+	}
+	return chanMatrix
+}
+
 // texts says whether a person gets texts about events now. The
 // caller holds mu.
 func (x *SMS) texts(person string) (string, bool) {
@@ -489,14 +520,12 @@ func (x *SMS) SetNumber(by, person, phone, channel string) error {
 		x.kickAsk()
 		return nil
 	}
-	whose := "texts"
+	child := ""
 	if by != person {
-		whose = "texts for " + x.name(person)
+		child = x.name(person)
 	}
 	return x.queue(smsRec{Why: whyConsent, Person: person, Phone: n,
-		Text: byName + " asked for " + whose + " about club " +
-			"events from Samskipnad to this number. Reply JA " +
-			"to agree, or STOPP to never be asked again.",
+		Text:  textConsent(byName, textConsentWhose(child)),
 		Until: x.now().Add(replyLasts)})
 }
 
@@ -640,7 +669,6 @@ func (x *SMS) limited(now time.Time, parts int) time.Duration {
 		}
 	}
 	if x.DayCap > 0 && x.dayParts[osloDay(now)]+parts > x.DayCap {
-		oslo, _ := time.LoadLocation("Europe/Oslo")
 		t := now.In(oslo)
 		midnight := time.Date(t.Year(), t.Month(), t.Day()+1,
 			0, 0, 0, 0, oslo)
@@ -704,32 +732,12 @@ func (x *SMS) Report(device, id, status, detail string) error {
 
 // ---------- asking ----------
 
-// onEntry is told of each new log entry, and asks again when it may
-// matter. Never waits: the store may be called from inside x.
-func (x *SMS) onEntry(e Entry) {
-	switch e.Op {
-	case OpEvent, OpJoin, OpPerson, OpGroup:
-		x.kickAsk()
-	}
-}
-
+// kickAsk tells the scheduler a number changed: someone may want the
+// texts that are due now.
 func (x *SMS) kickAsk() {
 	select {
 	case x.kick <- struct{}{}:
 	default:
-	}
-}
-
-// Loop asks whenever the log changes, and each `every` (a weekly
-// event's next sitting comes into reach).
-func (x *SMS) Loop(every time.Duration) {
-	t := time.NewTicker(every)
-	for {
-		x.AskAll()
-		select {
-		case <-x.kick:
-		case <-t.C:
-		}
 	}
 }
 
@@ -740,88 +748,36 @@ type asking struct {
 	about []string
 }
 
-// AskAll queues the questions that are due, as the bot asks them in
-// Matrix (Mirror.ask): every sitting not yet begun, a single event at
-// once, a weekly one about a week ahead. Each person is asked about
-// a sitting once.
-func (x *SMS) AskAll() {
+// Do queues the texts a job of the scheduler's asks for: one to each
+// number that wants texts and has not had this job's, about those of
+// the job's people it answers for (schedule.go, forWhom).
+func (x *SMS) Do(j job) {
 	x.mu.Lock()
 	defer x.mu.Unlock()
-	now := x.now()
-	type ask struct {
-		o   Occurrence
-		who []asking
+	if !j.Occ.Start.After(x.now()) {
+		return
 	}
-	var asks []ask
+	var who []asking
 	x.store.Read(func(st State, _ []Entry) {
-		uids := make([]string, 0, len(st.Events))
-		for uid := range st.Events {
-			uids = append(uids, uid)
-		}
-		sort.Strings(uids)
-		for _, uid := range uids {
-			ev := st.Events[uid]
-			if ev.Status == "cancelled" {
-				continue
-			}
-			weekly := len(ev.RecurrenceRules) > 0
-			for _, o := range ev.all() {
-				if weekly && o.Start.After(now.Add(askAhead)) {
-					break
-				}
-				if !o.Start.After(now) {
-					continue
-				}
-				who := x.askees(st, o)
-				if len(who) > 0 {
-					asks = append(asks, ask{o, who})
-				}
-			}
-		}
+		who = x.numbers(st, j)
 	})
-	for _, a := range asks {
-		code := x.code(a.o.Event)
-		for _, w := range a.who {
-			x.queue(smsRec{Why: whyInvite, Person: w.to,
-				Phone: w.phone, Event: a.o.Event.UID,
-				Occ: a.o.Key(), Code: code,
-				Text: x.invite(a.o, w, code), Until: a.o.Start})
-		}
+	if len(who) == 0 {
+		return
+	}
+	o := j.Occ
+	code := x.code(o.Event)
+	for _, w := range who {
+		x.queue(smsRec{Why: j.Kind, Step: j.Step, Person: w.to,
+			Phone: w.phone, Event: o.Event.UID, Occ: o.Key(),
+			About: w.about, Code: code,
+			Text: x.text(j, w, code), Until: o.Start})
 	}
 }
 
-// askees are the people to text about one sitting: those who take
-// part and have not answered, and their guardians, one text per
+// numbers are the people to text about one job, one text per
 // number. The caller holds mu, and the store's lock.
-func (x *SMS) askees(st State, o Occurrence) []asking {
-	ev := o.Event
-	var part []string
-	if ev.JoinMode == JoinInvite {
-		part = st.Groups[ev.Group].Members
-	} else {
-		// Bookings and drop-ins: those who said yes before.
-		for id := range st.People {
-			if (ev.JoinMode == JoinFree ||
-				st.isMember(ev.Group, id)) &&
-				saidYes(st, ev, []string{id}) {
-				part = append(part, id)
-			}
-		}
-	}
-	open := func(id string) bool {
-		r, ok := st.Replies[o.Key()][id]
-		return !ok || r.Status == "needs-action"
-	}
-	about := map[string][]string{}
-	for _, p := range part {
-		if !open(p) {
-			continue
-		}
-		about[p] = append(about[p], p)
-		for _, g := range st.People[p].Guardians {
-			about[g] = append(about[g], p)
-		}
-	}
+func (x *SMS) numbers(st State, j job) []asking {
+	about := forWhom(st, j)
 	// Grown-ups first, so a parent's text covers a child on the
 	// same phone.
 	to := make([]string, 0, len(about))
@@ -840,7 +796,7 @@ func (x *SMS) askees(st State, o Occurrence) []asking {
 	var out []asking
 	for _, id := range to {
 		phone, ok := x.texts(id)
-		if !ok || x.asked[id+" "+o.Key()] {
+		if !ok || x.done[j.Key()+" "+id] {
 			continue
 		}
 		left := slices.DeleteFunc(slices.Clone(about[id]),
@@ -881,9 +837,8 @@ func (x *SMS) code(ev Event) string {
 	return c
 }
 
-// invite is the question, short enough for one text: what, when,
-// where, for whom, and how to answer.
-func (x *SMS) invite(o Occurrence, w asking, code string) string {
+// text is what a job says to one number (texts.go, jobText).
+func (x *SMS) text(j job, w asking, code string) string {
 	var names []string
 	x.store.Read(func(st State, _ []Entry) {
 		for _, p := range w.about {
@@ -893,46 +848,9 @@ func (x *SMS) invite(o Occurrence, w asking, code string) string {
 			}
 		}
 	})
-	if slices.Contains(w.about, w.to) && len(names) > 0 {
-		names = append([]string{"you"}, names...)
-	}
-	when := o.Start.Format("Mon 2 Jan 15:04")
-	ask := "Coming? Reply JA, NEI or KANSKJE " + code + "."
-	switch o.Event.JoinMode {
-	case JoinRestricted:
-		ask = "Book? Reply JA " + code + ", or NEI " + code +
-			" to give your place back."
-	case JoinFree:
-		ask = "Coming? Reply JA or NEI " + code + "."
-	}
-	if len(names) > 0 {
-		who := andList(names)
-		ask = strings.ToUpper(who[:1]) + who[1:] + ": " +
-			strings.ToLower(ask[:1]) + ask[1:]
-	}
-	title, place := []rune(o.Event.Title), o.Event.Location
-	text := func() string {
-		s := string(title) + ", " + when
-		if place != "" {
-			s += ", " + place
-		}
-		return s + ". " + ask
-	}
-	// Too long for one text: the place goes, then the title is cut.
-	if smsParts(text()) > 1 {
-		place = ""
-	}
-	for smsParts(text()) > 1 && len(title) > 12 {
-		title = append(title[:len(title)-5:len(title)-5], '…')
-	}
-	return text()
-}
-
-func andList(ss []string) string {
-	if len(ss) < 2 {
-		return strings.Join(ss, "")
-	}
-	return strings.Join(ss[:len(ss)-1], ", ") + " and " + ss[len(ss)-1]
+	ev := j.Occ.Event
+	return jobText(j.Kind, ev.JoinMode, ev.Title, ev.Location,
+		j.Occ.Start, names, slices.Contains(w.about, w.to), code)
 }
 
 // ---------- texts coming in ----------
@@ -1001,9 +919,7 @@ func (x *SMS) take1(key, phone, text string) (what, person string) {
 	case slices.Contains(stopWords, kw):
 		x.write(smsRec{Kind: "stop", Phone: phone, ID: key})
 		if !stopped { // said once; a second STOPP gets nothing
-			x.reply(phone, "", whyStop, "No more texts from "+
-				"Samskipnad to this number. Reply START to "+
-				"have them again.")
+			x.reply(phone, "", whyStop, textStopped)
 		}
 		return "stop", ""
 	case slices.Contains(startWords, kw) ||
@@ -1015,8 +931,7 @@ func (x *SMS) take1(key, phone, text string) (what, person string) {
 			x.write(smsRec{Kind: "consent", Person: id,
 				Phone: phone, ID: key})
 		}
-		x.reply(phone, "", whyStop, "Texts from Samskipnad are "+
-			"on. Reply STOPP any time to stop them.")
+		x.reply(phone, "", whyStop, textStarted)
 		x.kickAsk()
 		return "start", ""
 	case len(mine) == 0:
@@ -1078,12 +993,13 @@ func (x *SMS) take1(key, phone, text string) (what, person string) {
 	return "chat", person
 }
 
-// invitesTo lists the questions texted to a number, oldest first,
-// for one event's code or all. The caller holds mu.
+// invitesTo lists the texts to a number that can be answered
+// (questions, nudges, reminders), oldest first, for one event's code
+// or all. The caller holds mu.
 func (x *SMS) invitesTo(phone, code string) []*smsOut {
 	var out []*smsOut
 	for _, o := range x.outs {
-		if o.Why != whyInvite || o.Phone != phone ||
+		if !answerable[o.Why] || o.Phone != phone ||
 			o.Status == smsCancelled || o.Status == smsExpired {
 			continue
 		}
@@ -1117,10 +1033,10 @@ func (x *SMS) answer(phone string, mine []string, invites []*smsOut,
 	}
 	switch {
 	case len(open) == 0 && code != "":
-		say(code + " has nothing to answer now.")
+		say(textCodeClosed(code))
 		return "answer, nothing open", mine[0]
 	case len(open) == 0:
-		say("There is nothing to answer just now.")
+		say(textNothingOpen)
 		return "answer, nothing open", mine[0]
 	case len(events) > 1:
 		var cs []string
@@ -1129,9 +1045,7 @@ func (x *SMS) answer(phone string, mine []string, invites []*smsOut,
 				cs = append(cs, c)
 			}
 		}
-		say("Which one? Put the code after it: " +
-			strings.ToUpper(firstWordOf(status)) + " " + cs[0] +
-			". Open now: " + strings.Join(cs, ", ") + ".")
+		say(textWhichOne(status, cs))
 		return "answer, which one", mine[0]
 	}
 	o := open[len(open)-1]
@@ -1142,6 +1056,10 @@ func (x *SMS) answer(phone string, mine []string, invites []*smsOut,
 	var why error
 	x.store.Read(func(st State, _ []Entry) {
 		ev = st.Events[uid]
+		if len(names) == 0 {
+			// A JA alone is for those the text was about.
+			names = nameWords(st, o.About)
+		}
 		whom, why = answersFor(st, ev, by, names)
 	})
 	var took []string
@@ -1158,7 +1076,7 @@ func (x *SMS) answer(phone string, mine []string, invites []*smsOut,
 		say(x.taken(o, took, status))
 	}
 	if why != nil {
-		say("Not taken: " + why.Error() + ".")
+		say(textNotTaken(why.Error()))
 	}
 	if len(took) == 0 {
 		return "answer refused", by
@@ -1166,45 +1084,30 @@ func (x *SMS) answer(phone string, mine []string, invites []*smsOut,
 	return "answer " + status, by
 }
 
-// firstWordOf is the word for a status, as a text would say it.
-func firstWordOf(status string) string {
-	switch status {
-	case "declined":
-		return "nei"
-	case "tentative":
-		return "kanskje"
-	}
-	return "ja"
-}
-
-// taken says back what was written down: "OK: Emil, coming to
-// Training Tue 22 Dec." A booking past the last place says so.
+// taken says back what was written down (texts.go, textTaken). A
+// booking past the last place says so.
 func (x *SMS) taken(o *smsOut, people []string, status string) string {
 	var names []string
-	word := map[string]string{"accepted": "coming to",
-		"declined":  "not coming to",
-		"tentative": "maybe coming to"}[status]
-	var when, title string
+	var start time.Time
+	var title string
+	booked := false
 	x.store.Read(func(st State, _ []Entry) {
 		ev := st.Events[o.Event]
 		_, rid, _ := strings.Cut(o.Occ, "/")
 		occ, _ := ev.occurrence(rid)
-		when, title = occ.Start.Format("Mon 2 Jan"), ev.Title
+		start, title = occ.Start, ev.Title
 		lines := st.Roster(occ)
 		for _, p := range people {
 			n := firstName(st.People[p].Name)
 			for _, l := range lines {
 				if l.Person.ID == p && l.Shown == "waiting" {
-					n += fmt.Sprintf(" (waiting list, %d)",
-						l.Waiting)
+					n = textWaiting(n, l.Waiting)
 				}
 			}
 			names = append(names, n)
 		}
-		if ev.JoinMode == JoinRestricted && status == "accepted" {
-			word = "booked for"
-		}
+		booked = ev.JoinMode == JoinRestricted &&
+			status == "accepted"
 	})
-	return "OK: " + andList(names) + ", " + word + " " + title +
-		", " + when + "."
+	return textTaken(names, status, booked, title, start)
 }

@@ -169,6 +169,9 @@ func (m *Mirror) take(ev mxEvent) error {
 		m.Strangers.Add(1)
 		return nil
 	}
+	if dm := m.links.Of(person).DM; dm != "" && dm == ev.RoomID {
+		return m.takeDM(ev, person)
+	}
 	gid, uid, ok, err := m.placeOf(ev.RoomID)
 	if err != nil || !ok {
 		return err
@@ -222,6 +225,67 @@ func (m *Mirror) take(ev mxEvent) error {
 	return nil
 }
 
+// takeDM: in a person's own room with the bot, a reply or a reaction
+// to a nudge or a reminder is an answer about its sitting, as it is
+// to the question in the event's room. Anything else said there is
+// nobody's chat, and stays in Matrix.
+func (m *Mirror) takeDM(ev mxEvent, person string) error {
+	var c mxContent
+	json.Unmarshal(ev.Content, &c)
+	rel := c.RelatesTo
+	var status string
+	var names []string
+	var to string
+	switch ev.Type {
+	case "m.reaction":
+		s, ok := reactionWords[plainEmoji(rel.Key)]
+		if rel.RelType != "m.annotation" || !ok {
+			return nil
+		}
+		status, to = s, rel.EventID
+	case "m.room.message":
+		if rel.RelType == "m.replace" || c.MsgType != "m.text" {
+			return nil
+		}
+		s, n, ok := parseAnswer(stripReply(c.Body))
+		if !ok || rel.InReplyTo.EventID == "" {
+			return nil
+		}
+		status, names, to = s, n, rel.InReplyTo.EventID
+	default:
+		// Taking back an answer works in the event's room.
+		return nil
+	}
+	occ, err := m.asked(ev.RoomID, to)
+	if err != nil || occ == "" {
+		return err
+	}
+	if len(names) == 0 {
+		// A yes alone is for those the message was about.
+		var q struct {
+			Content map[string]any `json:"content"`
+		}
+		err := m.get("", "/rooms/"+esc1(ev.RoomID)+"/event/"+
+			esc1(to), &q)
+		if err != nil && !refused(err) {
+			return err
+		}
+		about, _ := q.Content[matrixNS+".about"].([]any)
+		var ids []string
+		for _, a := range about {
+			if s, ok := a.(string); ok {
+				ids = append(ids, s)
+			}
+		}
+		m.store.Read(func(st State, _ []Entry) {
+			names = nameWords(st, ids)
+		})
+	}
+	m.takeAnswer(ev, person, occ, status, names,
+		ev.Type == "m.room.message")
+	return nil
+}
+
 // took counts and writes down what became of an event.
 func (m *Mirror) took(ev mxEvent, err error) {
 	switch {
@@ -265,7 +329,7 @@ func (m *Mirror) takeAnswer(ev mxEvent, by, occ, status string,
 	if why != nil {
 		m.send("", ev.RoomID, "m.room.message", "no."+ev.EventID,
 			map[string]any{"msgtype": "m.notice",
-				"body": "Not taken: " + why.Error() + ".",
+				"body": textNotTaken(why.Error()),
 				"m.relates_to": map[string]any{
 					"m.in_reply_to": map[string]any{
 						"event_id": ev.EventID}}})
@@ -346,6 +410,17 @@ func answersFor(st State, ev Event, by string, names []string) (
 		return []string{by}, nil
 	}
 	return can, nil
+}
+
+// nameWords are people's first names, as parseAnswer gives them: to
+// answer for exactly them.
+func nameWords(st State, people []string) []string {
+	var out []string
+	for _, p := range people {
+		out = append(out,
+			strings.ToLower(firstName(st.People[p].Name)))
+	}
+	return out
 }
 
 // answerWords are the first words that make a reply an answer. A

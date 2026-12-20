@@ -96,8 +96,11 @@ func main() {
 	if *addDevice != "" {
 		return
 	}
+	// One clock for the scheduler and all it uses (schedule.go).
+	clock := &devClock{}
 	if texts != nil {
 		texts.Number, _ = normPhone(*smsNumber)
+		texts.now = clock.Now
 	}
 	// Members' own Matrix accounts sit beside the log (link.go).
 	linkPath := ""
@@ -114,9 +117,9 @@ func main() {
 			log.Fatal(err)
 		}
 		m.links = links
+		m.now = clock.Now
 		mirror = m
 		s.Listen(m.Send)
-		go m.Tick(time.Hour)
 		log.Printf("mirroring to %s as an application service", *hs)
 	}
 	log.Printf("listening on http://%s", *addr)
@@ -156,7 +159,16 @@ func main() {
 	mux := routes(s, *dev, ses)
 	styleRoutes(mux, *style)
 	app := &App{s: s, ses: ses, pk: pk, sec: sec, files: files,
-		dev: *dev, links: links, mx: mirror, sms: texts}
+		dev: *dev, links: links, mx: mirror, sms: texts,
+		clock: clock}
+	// The question, nudges and reminders (schedule.go).
+	if mirror != nil || texts != nil {
+		app.sched = newSchedule(s, mirror, texts)
+		app.sched.now = clock.Now
+		if mirror != nil && texts != nil {
+			mirror.channel = texts.Channel
+		}
+	}
 	app.allRoutes(mux)
 	if mirror != nil {
 		mirror.appRoutes(mux)
@@ -164,9 +176,11 @@ func main() {
 	if gateway != nil {
 		gateway.Routes(mux)
 		go gateway.Run(context.Background())
-		s.Listen(texts.onEntry)
-		go texts.Loop(time.Hour)
 		log.Printf("texts through the %s gateway", *smsMode)
+	}
+	if app.sched != nil {
+		s.Listen(app.sched.onEntry)
+		go app.sched.Run(time.Minute)
 	}
 	guard := &Guard{ses: ses, origin: pk.origin, next: mux}
 	log.Fatal(http.ListenAndServe(*addr, guard))

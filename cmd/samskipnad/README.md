@@ -460,9 +460,11 @@ goes to Matrix as the person who said it.
 
 **Answering from Element (or any client).** For each sitting of an
 event the bot posts a question in the event's room, once: for a
-single event at once, for a weekly one about a week ahead (checked
-every hour). "Away match, Saturday 26 December at 11:00. Coming?
-Reply yes, no or maybe to this, or react 👍, 👎 or 🤔."
+single event at once, for a weekly one about a week ahead (the
+scheduler, under "Reminders"). "Away match, Saturday 26.12. at
+11:00. Coming? Reply yes, no or maybe to this, or react 👍, 👎 or
+🤔." Nudges and reminders come later in the bot's own room with
+each person, and are answered the same way.
 
 - Reply to it (Element: hover, *Reply*) with `yes`, `no` or `maybe`;
   `ja`, `nei`, `kanskje` work too. A parent adds names: `yes Emil`,
@@ -545,7 +547,7 @@ booking or a drop-in only those who said yes to the series before are
 asked, as only they are in its Matrix room. Each event gets a short
 code the first time (the title's first letter and a number: `T2`):
 
-    Training, Tue 22 Dec 17:30, Example Arena, pitch 1. Aksel and
+    Training, Tue 22.12. 17:30, Example Arena, pitch 1. Aksel and
     Emil: coming? Reply JA, NEI or KANSKJE T2.
 
 The place goes, then the title is cut, to keep it to one text.
@@ -553,10 +555,11 @@ The place goes, then the title is cut, to keep it to one text.
 **Answers.** JA, NEI, KANSKJE (and yes, no, maybe: `parseAnswer`,
 as in Matrix), with the code anywhere in the text, and a child's
 first name (`ja T2 Emil`). Without a code, it is for the only
-question open; with several open, a reply asks which. The answer is
+question open; with several open, a reply asks which. Without a
+name, it is for those the text was about. The answer is
 checked like any other (`answersFor`, Store.check), and a short
 reply says what was written down: "OK: Emil, coming to Training,
-Tue 22 Dec." or "Not taken: …".
+Tue 22.12." or "Not taken: …".
 
 **Talk.** Any other text from a member goes into the chat of the
 event the number was last asked about (two weeks back at most), or
@@ -573,8 +576,10 @@ not the words.
 (30 per 30 minutes by default, Android's own limit) and
 `-sms-day-cap` SMS parts a day (200), counted as the phone network
 counts them: 160 characters, or 70 with a letter outside GSM-7
-(æøå are in it). Over a limit, texts wait; a question whose sitting
-has begun by then is dropped. Answers to STOPP and START go first.
+(æøå are in it). Over a limit, texts wait; a question, nudge or
+reminder whose sitting has begun by then is dropped. Answers to
+STOPP and START go first, then other answers, requests for consent,
+reminders, nudges and questions.
 
 **Twice is once.** A text that comes in is known by device and the
 gateway's id, so sending it again changes nothing, even after a
@@ -586,10 +591,75 @@ late or repeated status report changes nothing.
 One `Gateway` interface (Routes, Run) holds the phone, the fake, and
 later Twilio or a Norwegian aggregator.
 
+## Reminders
+
+Since 2026-12-19 (`schedule.go`), as Spond's automatic reminders. For
+each sitting of each event, three kinds of job:
+
+| Job | When, by default | To whom |
+|---|---|---|
+| the question | when the event is published; a weekly one's a week and a day before each sitting | everyone asked who has not answered |
+| a nudge | 3 days before, and the day before | those who have not answered, only where everyone is asked |
+| a reminder | 3 hours before | those who said yes before it came due and have a place (not the waiting list) |
+
+A guardian hears about each child of theirs: a nudge names only the
+children still unanswered, a reminder only those coming.
+
+    No answer yet: Away match, Sat 16.1. 11:00, Example Arena.
+    Aksel: coming? Reply JA, NEI or KANSKJE A1.
+    Reminder: Away match, Sat 16.1. 11:00, Example Arena. Aksel is
+    coming. Not after all? Reply NEI A1.
+
+**Which way.** As each person chose on `/you`: Matrix (the default),
+SMS, or both. In Matrix the question goes in the event's room;
+nudges and reminders come from the bot in the person's own room with
+it (where their linking code came; made if it is missing), with the
+place's address as well. Replying or reacting to one there is an
+answer; with no name in it, for exactly whom it was about. Texts go
+only to numbers that said JA and not STOPP, and count against the
+rate and the day cap (above). A number due both the question and a
+nudge gets only the nudge, which asks the same.
+
+**When.** Steps that would fall between 22:00 and 08:00 (Oslo) come
+at 21:00 the evening before. A step before the event was published
+never was, and a nudge comes at least twelve hours after the
+question. Dates are written the Norwegian way (`16.1.`, 24-hour
+clock, Oslo time); every word sent is in `texts.go`, ready for
+English, bokmål and Nynorsk.
+
+**The organizer's say.** On the event's page (the side column) and
+on the group's page, one sentence: "Ask those who have not answered
+again [3 days before] and [the day before], and remind those coming
+[3 hours before]." The group's is for every event without its own.
+In the log, on the event or the group:
+
+    "reminders": {"needs-action": ["P3D", "P1D"], "accepted": ["PT3H"]}
+
+keyed by JSCalendar's participationStatus, each step an ISO 8601
+duration before the start (as JSCalendar's `OffsetTrigger`). Absent:
+the group's, then the default. `{}`: none. At most three of each, at
+most 28 days ahead.
+
+**Restarts.** Nothing about the schedule is kept: each minute, and on
+each new log entry, it is worked out from the log again. What went
+is kept where it went: each text names its job in the SMS journal,
+and each Matrix message carries its job (`…job`), which the mirror
+reads back from the room after a restart (`memo`). So nothing goes
+twice, and a job that came due while Samskipnad was down goes late:
+the latest due of each kind only, and nothing once the sitting has
+begun. While the homeserver is away, a job waits on the group's
+queue once, not once a minute.
+
 ## Not done
 
 Nothing goes to the fediverse: no HTTP signatures, no inbox.
 Cancelling a booking does not leave the room.
+
+Reminders: an organizer cannot see who was nudged or reminded, nor
+send one by hand. Moving an event after its reminder went does not
+send it again. A plain "yes" in the bot's room, not a reply, is not
+taken as an answer. The night (22–08) is the same for every group.
+No reminders about payments.
 
 Matrix both ways: pictures, files, edits and deletions of messages
 in Matrix are not taken into the log. An RSVP state event written in
@@ -599,8 +669,8 @@ are.
 Texts: the Android gateway app itself is not built. The texts are
 English with the Norwegian keywords, waiting for English, bokmål and
 Nynorsk. An organizer cannot add a member by number alone (a member
-without a web browser still needs someone to sign them up). Chat,
-reminders and payment requests do not go out as texts, and the
+without a web browser still needs someone to sign them up). Chat
+and payment requests do not go out as texts, and the
 channel "SMS" does not yet keep the Matrix account out of rooms. No
 page shows the gateway phone's health outside `-dev`, and a device
 token is taken away by hand. A sender's number is trusted as the

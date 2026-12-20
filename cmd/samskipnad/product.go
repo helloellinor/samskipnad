@@ -43,6 +43,9 @@ type App struct {
 	links *Links  // members' own Matrix accounts
 	mx    *Mirror // nil: no homeserver, so nothing to link to
 	sms   *SMS    // nil: no texts (sms.go)
+
+	sched *Schedule // nil: neither Matrix nor texts
+	clock *devClock // moved only with -dev
 }
 
 // Plain words for the three ways of taking part.
@@ -117,6 +120,8 @@ func (a *App) routes(mux *http.ServeMux) {
 	h("POST /where/{key...}", a.where)
 	h("POST /papers/{key...}", a.papers)
 	h("POST /ask/{key...}", a.ask)
+	h("POST /reminders/{key...}", a.reminders)
+	h("POST /g/{gid}/reminders", a.groupReminders)
 	h("POST /reply/{key...}", a.reply)
 	h("GET /f/{sum}", a.serveFile)
 	h("GET /ics/{key...}", a.eventCal)
@@ -468,6 +473,9 @@ func (a *App) group(w W, r R) {
 			f := newEventForm([]Group{g}, g)
 			f.CSRF = a.ses.Token(r)
 			d["Form"] = f
+			rf := groupRemindForm(g)
+			rf.CSRF = f.CSRF
+			d["Remind"] = rf
 		}
 	})
 	if d == nil {
@@ -740,7 +748,11 @@ func (a *App) eventPage(w W, r R, key string, notes map[string]note) {
 			d["Chat"] = c
 		}
 		if org {
-			d["Edit"] = editFor(ev, notes)
+			e := editFor(ev, notes)
+			e.Remind = eventRemindForm(st, ev, key)
+			e.Remind.Note = notes["paaminning"]
+			e.Remind.CSRF = a.ses.Token(r)
+			d["Edit"] = e
 			d["Answers"] = answersOf(st, o)
 		}
 	})

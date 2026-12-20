@@ -293,10 +293,20 @@ func newTwoWay(t *testing.T) *twoWay {
 	x.m = x.mirror(srv.URL)
 	s.Listen(x.m.Send)
 	x.m.idle()
+	x.tick(x.m)
 	if n := x.m.Failed.Load(); n != 0 {
 		t.Fatalf("%d entries failed: %s", n, x.m.LastError())
 	}
 	return x
+}
+
+// tick runs the scheduler once through a mirror, at its clock, and
+// waits for the mirror.
+func (x *twoWay) tick(m *Mirror) {
+	sc := newSchedule(x.s, m, nil)
+	sc.now = m.now
+	sc.Step()
+	m.idle()
 }
 
 func (x *twoWay) mirror(base string) *Mirror {
@@ -600,8 +610,7 @@ func TestEchoes(t *testing.T) {
 	m2 := x.mirror(x.m.base)
 	x.s.Listen(m2.Send)
 	m2.idle()
-	m2.askAll()
-	m2.idle()
+	x.tick(m2)
 	if got := len(x.hs.sent(room, "m.room.message")); got != messages {
 		t.Errorf("after a restart %d messages, before %d",
 			got, messages)
@@ -622,8 +631,7 @@ func TestQuestions(t *testing.T) {
 	}
 	// Two weeks on, the next ones come due.
 	x.m.now = func() time.Time { return time.Now().Add(15 * day) }
-	x.m.askAll()
-	x.m.idle()
+	x.tick(x.m)
 	m := len(x.hs.sent(x.hs.room("e_training"), "m.room.message"))
 	if m <= n {
 		t.Errorf("no new questions two weeks on: %d, %d", n, m)

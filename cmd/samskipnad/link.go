@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"math/big"
 	"net/http"
 	"os"
@@ -191,6 +192,22 @@ func (l *Links) sentTo(person, dm string) {
 	defer l.mu.Unlock()
 	if w := l.wait[person]; w != nil {
 		w.DM = dm
+	}
+}
+
+// keepDM notes the bot's room with a linked account, made for a
+// reminder (mirror.go, dm).
+func (l *Links) keepDM(person, dm string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	k, ok := l.people[person]
+	if !ok {
+		return
+	}
+	k.DM = dm
+	l.people[person] = k
+	if err := l.save(); err != nil {
+		log.Printf("links: %v", err)
 	}
 }
 

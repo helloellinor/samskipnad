@@ -93,7 +93,7 @@ Cache-Control: no-store
     {
       "id": "m3f9a1c2e7b04d6a8",
       "to": "+4791234567",
-      "text": "Training, Tue 22 Dec 17:30. Emil: coming? Reply JA, NEI or KANSKJE T2.",
+      "text": "Training, Tue 22.12. 17:30. Emil: coming? Reply JA, NEI or KANSKJE T2.",
       "parts": 1
     }
   ]
@@ -125,9 +125,10 @@ poll simply answers later. The app needs no limits of its own beyond
 Android's.
 
 **Order.** Replies to STOPP/START first, then other replies, then
-requests for consent, then event questions; oldest first within each.
-A question about an event that has started by the time it could go is
-never handed out.
+requests for consent, then reminders to those coming, nudges to those
+who have not answered, and event questions; oldest first within
+each. A question, nudge or reminder about an event that has started
+by the time it could go is never handed out.
 
 ## 2. Report what became of a text
 
@@ -219,7 +220,8 @@ holds across a server restart.
 - `JA`, `NEI`, `KANSKJE` (or yes, no, maybe), with an event code
   (`T2`) where several questions are open, and a child's first name
   (`ja T2 Emil`): an answer to that event. A short confirmation goes
-  back.
+  back. A question, a nudge ("No answer yet: …") and a reminder
+  ("Reminder: …") can each be answered this way.
 - Anything else from a member: posted in the event's chat, marked
   SMS.
 - From an unknown number: nothing, and no reply.

@@ -79,6 +79,73 @@ type Group struct {
 	// still carries its own. Invite is the secret in the join link.
 	DefaultJoinMode string `json:"defaultJoinMode,omitempty"`
 	Invite          string `json:"invite,omitempty"`
+	// Reminders are what an event without its own has.
+	Reminders *Reminders `json:"reminders,omitempty"`
+}
+
+// Reminders says when Samskipnad writes to people about an event
+// again, after its question (schedule.go). Each list is keyed by
+// whom it is for, in JSCalendar's participationStatus words: those
+// who have not answered (needs-action; only where everyone is asked)
+// and those who said yes (accepted). Each step is how long before
+// the start, as an ISO 8601 duration ("P3D", "PT3H"), as
+// JSCalendar's OffsetTrigger gives an alert's. An empty list is off.
+//
+// On an event, nil means the group's; on a group, nil means
+// defaultReminders.
+type Reminders struct {
+	NeedsAction []string `json:"needs-action,omitempty"`
+	Accepted    []string `json:"accepted,omitempty"`
+}
+
+// defaultReminders: a few days before and the day before to those
+// who have not answered, as Spond does, and a few hours before to
+// those coming.
+var defaultReminders = Reminders{
+	NeedsAction: []string{"P3D", "P1D"},
+	Accepted:    []string{"PT3H"},
+}
+
+// Steps are at most remindAhead before the start, at most maxSteps
+// in a list.
+const (
+	remindAhead = 28 * day
+	maxSteps    = 3
+)
+
+func (r *Reminders) check() error {
+	if r == nil {
+		return nil
+	}
+	for _, steps := range [][]string{r.NeedsAction, r.Accepted} {
+		if len(steps) > maxSteps {
+			return fmt.Errorf("at most %d reminders of a kind",
+				maxSteps)
+		}
+		seen := map[string]bool{}
+		for _, s := range steps {
+			d, err := parseDuration(s)
+			if err != nil || d <= 0 || d > remindAhead ||
+				seen[s] {
+				return fmt.Errorf("a reminder %q before "+
+					"the start makes no sense", s)
+			}
+			seen[s] = true
+		}
+	}
+	return nil
+}
+
+// remindersOf: the event's own, or else its group's, or else the
+// default.
+func (st *State) remindersOf(ev Event) Reminders {
+	if ev.Reminders != nil {
+		return *ev.Reminders
+	}
+	if r := st.Groups[ev.Group].Reminders; r != nil {
+		return *r
+	}
+	return defaultReminders
 }
 
 // How an event is joined. The values are FEP-8a8e's joinMode.
@@ -134,6 +201,7 @@ type Event struct {
 	MaxAttendees    int              `json:"maxAttendees,omitempty"`
 	Links           []Link           `json:"links,omitempty"`
 	Questions       []Question       `json:"questions,omitempty"`
+	Reminders       *Reminders       `json:"reminders,omitempty"`
 }
 
 // Link is JSCalendar's Link. Href is "/f/" and the file's sha256, so
@@ -255,12 +323,14 @@ type Settle struct {
 //
 // Matrix is the Matrix event the answer came from, if any: taking
 // that event back (removing the reaction) takes back the answer, as
-// long as it is still the newest one.
+// long as it is still the newest one. At is when it was given, kept
+// as Seq is: the first "accepted" of several.
 type Reply struct {
 	Status string
 	By     string
 	Seq    int
 	Matrix string
+	At     time.Time
 }
 
 // State is what the log folds into.
@@ -280,6 +350,9 @@ type State struct {
 	FromMatrix map[string]bool
 	// Texts already in the log, by the gateway's id (Message.SMS).
 	FromSMS map[string]bool
+	// When each event was first put in the log: its question goes
+	// out then (schedule.go).
+	Published map[string]time.Time
 }
 
 type Store struct {
@@ -288,6 +361,7 @@ type Store struct {
 	state   State
 	persist func(Entry) error // nil: memory only
 	after   []func(Entry)     // told of each new entry
+	now     func() time.Time  // nil: time.Now; a test's clock
 }
 
 // Listen replays the log so far to fn, then tells it of each new
@@ -315,6 +389,7 @@ func NewStore() *Store {
 
 		FromMatrix: map[string]bool{},
 		FromSMS:    map[string]bool{},
+		Published:  map[string]time.Time{},
 	}}
 }
 
@@ -325,10 +400,14 @@ func (s *Store) Append(by, op string, v any) error {
 	if err != nil {
 		return err
 	}
+	now := time.Now
+	if s.now != nil {
+		now = s.now
+	}
 	s.mu.Lock()
 	e := Entry{
 		Seq:  len(s.log) + 1,
-		At:   time.Now().UTC(),
+		At:   now().UTC(),
 		By:   by,
 		Op:   op,
 		Data: data,
@@ -477,6 +556,7 @@ func (st *State) check(e Entry) error {
 		case !exists && !slices.Contains(g.Organizers, e.By):
 			return fmt.Errorf("a new group's maker organizes it")
 		}
+		return g.Reminders.check()
 	case OpEvent:
 		var ev Event
 		if err := json.Unmarshal(e.Data, &ev); err != nil {
@@ -564,6 +644,9 @@ func (st *State) checkEvent(by string, ev Event) error {
 			return fmt.Errorf("a question is for before or during")
 		}
 		seen[q.ID] = true
+	}
+	if err := ev.Reminders.check(); err != nil {
+		return err
 	}
 	start, end, err := ev.Times()
 	if err == nil && !end.After(start) {
@@ -691,6 +774,9 @@ func (st *State) apply(e Entry) {
 		var ev Event
 		json.Unmarshal(e.Data, &ev)
 		st.Events[ev.UID] = ev
+		if _, ok := st.Published[ev.UID]; !ok {
+			st.Published[ev.UID] = e.At
+		}
 	case OpRSVP:
 		var r RSVP
 		json.Unmarshal(e.Data, &r)
@@ -699,14 +785,14 @@ func (st *State) apply(e Entry) {
 			st.Replies[k] = map[string]Reply{}
 		}
 		prev, had := st.Replies[k][r.For]
-		seq, from := e.Seq, r.Matrix
+		seq, from, at := e.Seq, r.Matrix, e.At
 		// Saying "accepted" twice keeps your place in line, and
 		// the answer stays the first one's: taking back the
 		// second takes back nothing.
 		if had && prev.Status == r.Status {
-			seq, from = prev.Seq, prev.Matrix
+			seq, from, at = prev.Seq, prev.Matrix, prev.At
 		}
-		st.Replies[k][r.For] = Reply{r.Status, e.By, seq, from}
+		st.Replies[k][r.For] = Reply{r.Status, e.By, seq, from, at}
 		if r.Matrix != "" {
 			st.FromMatrix[r.Matrix+"/"+r.For] = true
 		}

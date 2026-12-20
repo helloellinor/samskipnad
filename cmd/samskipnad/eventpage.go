@@ -9,6 +9,7 @@ package main
 //	/papers/{key}  a file put on the event, or taken off
 //	/ask/{key}     a question put on the form, or taken off
 //	/reply/{key}   one person's answers to the form
+//	/reminders/{key} when people hear again (remindpage.go)
 //	/f/{sha256}    a paper
 //	/ics/{key}     the event alone, for any calendar
 //
@@ -82,6 +83,7 @@ type editData struct {
 	Questions           []Question
 	Papers              []paper
 	Notes               map[string]note
+	Remind              remindForm
 }
 
 func editFor(ev Event, notes map[string]note) editData {
