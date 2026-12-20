@@ -1,4 +1,4 @@
-package samskipnad.sms
+package samskipnad.sendebod
 
 // The pump against a fake Samskipnad that keeps the contract of
 // docs/sms-gateway.md: leases, duplicate ids, a token, and a bad

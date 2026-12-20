@@ -1,4 +1,4 @@
-package samskipnad.sms
+package samskipnad.sendebod
 
 // The server's side of the conversation, as docs/sms-gateway.md
 // gives it: fetch texts to send, say what became of them, pass on

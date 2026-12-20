@@ -1,4 +1,4 @@
-package samskipnad.sms
+package samskipnad.sendebod
 
 // The foreground service that keeps the phone carrying texts, built
 // like Kommunikator's VaktService: started on pairing, at boot and
@@ -64,7 +64,7 @@ class GatewayService : Service() {
         app = App.of(this)
         wake = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,
-                "samskipnad-sms:send")
+                "sendebod:send")
             .apply { setReferenceCounted(false) }
         foreground()
         running = true

@@ -1,4 +1,4 @@
-package samskipnad.sms
+package samskipnad.sendebod
 
 // Which server, and the token it gave this phone. The token is
 // sealed with AES-GCM under a key that lives in the Android Keystore
@@ -88,11 +88,11 @@ class Pairing(c: Context) {
         /**
          * Finds a server address and a token in pasted text: the
          * printout of `-sms-add-device` with the address beside it,
-         * or a link samskipnad-sms://pair?url=…&token=….
+         * or a link sendebod://pair?url=…&token=….
          */
         fun parse(text: String): Pair<String?, String?> {
             val t = text.trim()
-            if (t.startsWith("samskipnad-sms:")) {
+            if (t.startsWith("sendebod:")) {
                 val q = t.substringAfter('?', "")
                 val m = HashMap<String, String>()
                 for (kv in q.split('&')) {

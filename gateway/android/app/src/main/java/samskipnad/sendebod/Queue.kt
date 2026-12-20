@@ -1,4 +1,4 @@
-package samskipnad.sms
+package samskipnad.sendebod
 
 // What the phone must not forget, in one JSON file written whole
 // after each change (write beside, then rename, so a crash leaves

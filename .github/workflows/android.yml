@@ -1,4 +1,4 @@
-# Builds the SMS gateway app (gateway/android) and runs its unit
+# Builds Sendebod, the SMS gateway app (gateway/android), and runs its unit
 # tests: the queue, the API client and the poll-send-report loop
 # against a fake server. The runner has the Android SDK.
 
@@ -35,5 +35,5 @@ jobs:
     - name: Keep the APK
       uses: actions/upload-artifact@v4
       with:
-        name: samskipnad-sms-debug
+        name: sendebod-debug
         path: gateway/android/app/build/outputs/apk/debug/app-debug.apk

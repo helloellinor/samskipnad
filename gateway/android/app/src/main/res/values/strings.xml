@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- working name; the product name is not chosen yet -->
-    <string name="app_name">Samskipnad SMS</string>
-    <string name="channel">Carrying texts</string>
-    <string name="carrying">Carrying texts for Samskipnad</string>
+    <!-- Nynorsk "messenger": senda + Old Norse boð -->
+    <string name="app_name">Sendebod</string>
+    <string name="channel">Sendebod at work</string>
+    <string name="carrying">Sendebod carries texts for Samskipnad</string>
     <string name="how_to_pair">On the server, run samskipnad -sms-add-device
         with a name for this phone. Enter the server\'s address and the
         token it printed, or copy both and tap Paste.</string>

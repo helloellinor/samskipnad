@@ -1,4 +1,4 @@
-package samskipnad.sms
+package samskipnad.sendebod
 
 // What the service, the receivers, the worker and the screen share:
 // one queue, one pairing, one HTTP client, and the bells that wake

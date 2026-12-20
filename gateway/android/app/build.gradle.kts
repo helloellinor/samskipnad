@@ -1,17 +1,17 @@
-// The gateway app: a spare Android phone that carries Samskipnad's
-// texts (docs/sms-gateway.md). Platform views, one service, no
-// Compose; OkHttp for the long poll, WorkManager as a watchdog.
+// Sendebod, the gateway app: a spare Android phone that carries
+// Samskipnad's texts (docs/sms-gateway.md). Platform views, one
+// service, no Compose; OkHttp for the long poll, WorkManager as a
+// watchdog.
 plugins {
     id("com.android.application")
 }
 
 android {
-    namespace = "samskipnad.sms"
+    namespace = "samskipnad.sendebod"
     compileSdk = 36
 
     defaultConfig {
-        // working name; the product name is not chosen yet
-        applicationId = "samskipnad.sms"
+        applicationId = "samskipnad.sendebod"
         minSdk = 26
         targetSdk = 36
         versionCode = 1

@@ -109,9 +109,9 @@ If `install.sh` says it wrote the registration, restart Zendrite too
 ## Texts (SMS): switching on
 
 Not on yet. Members with an ordinary phone get texts through a spare
-Android phone running the gateway app (`gateway/android/`, contract
-in `docs/sms-gateway.md`). The phone dials out to the public address
-above; Funnel is public HTTPS, so it needs no Tailscale.
+Android phone running Sendebod, the gateway app (`gateway/android/`,
+contract in `docs/sms-gateway.md`). The phone dials out to the public
+address above; Funnel is public HTTPS, so it needs no Tailscale.
 
 1. Ship a Samskipnad with texts in it (from #26 on; see "Ship").
 2. Make the phone's token, on heim, before the server knows `-sms`
@@ -138,7 +138,7 @@ above; Funnel is public HTTPS, so it needs no Tailscale.
          'https://samskipnad.tail3b07b9.ts.net/api/sms/v1/outbox?wait=0'
 
    `401` is right. `404` means `-sms phone` is not on.
-5. Pair the phone: in the app, the address
+5. Pair the phone: in Sendebod, the address
    `https://samskipnad.tail3b07b9.ts.net` and the token from step 2,
    then Pair, Allow texts, Allow running in the background. Within a
    minute it says *Last contact: … seconds ago*. The phone's setup
