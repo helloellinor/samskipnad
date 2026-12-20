@@ -190,6 +190,7 @@ func main() {
 // links and recovery codes.
 func (a *App) allRoutes(mux *http.ServeMux) {
 	a.routes(mux)
+	a.publicRoutes(mux)
 	a.passkeyRoutes(mux)
 	a.feedRoutes(mux)
 	a.recoverRoutes(mux)
@@ -239,8 +240,8 @@ func routes(s *Store, dev bool, ses *Sessions) *http.ServeMux {
 	mux := http.NewServeMux()
 	read := s.Read
 	// The developer page acts as anyone (?as=) and shows the whole
-	// log, so its routes exist only with -dev. The feeds below them
-	// are the public face and are always there.
+	// log, so its routes exist only with -dev. The public face, which
+	// is always there, is in public.go.
 	nop := func(string, func(W, R)) {}
 	h := nop
 	if dev {
@@ -287,69 +288,6 @@ func routes(s *Store, dev bool, ses *Sessions) *http.ServeMux {
 		read(func(st State, _ []Entry) {
 			fmt.Fprint(w, personalICS(st, who, baseURL(r),
 				time.Now()))
-		})
-	})
-
-	// A group's public timetable.
-	h("GET /g/{gid}/calendar.ics", func(w W, r R) {
-		read(func(st State, _ []Entry) {
-			gid := r.PathValue("gid")
-			if _, ok := st.Groups[gid]; !ok {
-				http.NotFound(w, r)
-				return
-			}
-			icsHeader(w)
-			fmt.Fprint(w, groupICS(st, gid, baseURL(r), false))
-		})
-	})
-
-	h("GET /.well-known/webfinger", func(w W, r R) {
-		read(func(st State, _ []Entry) {
-			res := r.FormValue("resource")
-			acct := strings.TrimPrefix(res, "acct:")
-			gid, host, _ := strings.Cut(acct, "@")
-			if _, ok := st.Groups[gid]; !ok || host != r.Host {
-				http.NotFound(w, r)
-				return
-			}
-			writeJSON(w, "application/jrd+json",
-				webfinger(gid, r.Host, baseURL(r)))
-		})
-	})
-
-	h("GET /ap/g/{gid}", func(w W, r R) {
-		read(func(st State, _ []Entry) {
-			gid := r.PathValue("gid")
-			if _, ok := st.Groups[gid]; !ok {
-				http.NotFound(w, r)
-				return
-			}
-			writeJSON(w, apType, apActor(st, gid, baseURL(r)))
-		})
-	})
-
-	h("GET /ap/g/{gid}/outbox", func(w W, r R) {
-		read(func(st State, _ []Entry) {
-			gid := r.PathValue("gid")
-			if _, ok := st.Groups[gid]; !ok {
-				http.NotFound(w, r)
-				return
-			}
-			writeJSON(w, apType,
-				apOutbox(st, gid, baseURL(r), time.Now()))
-		})
-	})
-
-	h("GET /ap/events/{key...}", func(w W, r R) {
-		read(func(st State, _ []Entry) {
-			o, ok := findOccurrence(st, r.PathValue("key"))
-			if !ok || o.Event.Privacy != "public" {
-				http.NotFound(w, r)
-				return
-			}
-			obj := apEvent(o, baseURL(r))
-			obj["@context"] = asContext
-			writeJSON(w, apType, obj)
 		})
 	})
 

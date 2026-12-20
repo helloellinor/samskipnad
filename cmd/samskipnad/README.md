@@ -99,6 +99,11 @@ many it keeps for another name (`sayElsewhere`). The tests are in
   `/g/{gid}/ical`) makes another and kills the old; for a group,
   only an organizer can. `/calendar.ics?who=` is
   left for `-dev` only.
+- **The public face** (`public.go`), with or without `-dev`: a
+  group's open timetable `/g/{gid}/calendar.ics`, WebFinger, and
+  ActivityPub's `/ap/g/{gid}`, its outbox and `/ap/events/…`. Public
+  events only. Until 2026-12-20 these were registered behind `-dev`
+  by mistake, so the live site answered 404.
 - **Recovery codes** (`recover.go`). On `/you`, "Make codes"
   (`POST /you/recovery-codes`) shows
   eight codes once (`Cache-Control: no-store`); making new ones kills
@@ -280,8 +285,8 @@ knowing who else booked Monday's class.
    Torleiv cannot book a class without being a studio member.
 5. **`/matrix`**: search for `refused` and `join_rule`.
 6. **Calendars**: `/g/studio/calendar.ics` is the open timetable,
-   with weekly classes as `RRULE`s (with `-dev`). Nora's own, across
-   all her groups, is the secret link on her `/you` page.
+   with weekly classes as `RRULE`s. Nora's own, across all her
+   groups, is the secret link on her `/you` page.
 
 ## The log
 
