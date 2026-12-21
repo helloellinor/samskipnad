@@ -153,6 +153,15 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	// Events sent to a board wait beside the log, never in it.
+	subsPath := ""
+	if *path != "" {
+		subsPath = *path + submissionsJournal
+	}
+	subs, err := newSubmissions(subsPath)
+	if err != nil {
+		log.Fatal(err)
+	}
 	if *backupDir != "" {
 		go backupDaily(s, *path, *backupDir)
 	}
@@ -160,7 +169,7 @@ func main() {
 	styleRoutes(mux, *style)
 	app := &App{s: s, ses: ses, pk: pk, sec: sec, files: files,
 		dev: *dev, links: links, mx: mirror, sms: texts,
-		clock: clock}
+		clock: clock, subs: subs}
 	// The question, nudges and reminders (schedule.go).
 	if mirror != nil || texts != nil {
 		app.sched = newSchedule(s, mirror, texts)
@@ -192,6 +201,7 @@ func (a *App) allRoutes(mux *http.ServeMux) {
 	a.routes(mux)
 	a.publicRoutes(mux)
 	a.boardRoutes(mux)
+	a.submitRoutes(mux)
 	a.passkeyRoutes(mux)
 	a.feedRoutes(mux)
 	a.recoverRoutes(mux)
