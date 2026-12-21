@@ -195,17 +195,29 @@ func (a *App) groupElsewhere(w W, r R, gid string) {
 	http.NotFound(w, r)
 }
 
-// visitorEvent draws an event on a board for someone who is not in
-// its group. It says false if the event is not on a board.
-func (a *App) visitorEvent(w W, r R, key string) bool {
+// visitorEvent draws a public event for someone who is not in its
+// group. It says false if they may not see it this way.
+//
+// me is who is looking: nobody (signed out), who sees only events on
+// a board, or someone signed in who is not in the group, who sees any
+// public event this way, and answers it in the dock if they may (a
+// café anyone can come to). Either way, no names of people coming.
+func (a *App) visitorEvent(w W, r R, key string, me Person) bool {
 	base := a.pk.originOf(r)
 	var d map[string]any
 	a.s.Read(func(st State, _ []Entry) {
 		o, found := findOccurrence(st, key)
-		if !found || !onBoard(st, o.Event) {
+		if !found {
 			return
 		}
 		ev := o.Event
+		switch {
+		case me.ID == "" && !onBoard(st, ev):
+			return
+		case me.ID != "" && (ev.Privacy != "public" ||
+			st.Related(ev.Group, me.ID)):
+			return
+		}
 		g := st.Groups[ev.Group]
 		c := newBoardCard(o)
 		d = map[string]any{
@@ -231,6 +243,15 @@ func (a *App) visitorEvent(w W, r R, key string) bool {
 			og.picture(base, p)
 		}
 		d["OG"], d["Sheet"] = og, boardSheet
+		if me.ID == "" {
+			return
+		}
+		// The dock holds only the viewer and their children.
+		dock := dockFor(st, o, me.ID)
+		if len(dock.C.Rows) > 0 {
+			dock.Open, dock.CSRF = true, a.ses.Token(r)
+			d["Dock"] = dock
+		}
 	})
 	if d == nil {
 		return false

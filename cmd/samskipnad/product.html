@@ -469,7 +469,7 @@ room for <input type="number" name="max" class="felt felt-tal" min="1" placehold
 <div class="heimespalte">
 <div class="heimehovud">
 <h1 class="page-title" lang="no">{{.C.Title}}</h1>
-<p class="briefing">{{if .C.Cancelled}}<b>Cancelled.</b> {{end}}<span class="ord">{{.Date}}</span> at <b class="tal">{{.C.Clock}}</b>{{with .C.Until}} until <span class="ord">{{.}}</span> at <b class="tal">{{$.UntilClock}}</b>{{end}}{{with .C.Where}} in <span class="ord" lang="no">{{.}}</span>{{end}}, by <a href="/board/{{.G.ID}}" lang="no">{{.G.Name}}</a>.{{if .Free}} Anyone can come.{{end}}</p>
+<p class="briefing">{{if .C.Cancelled}}<b>Cancelled.</b> {{end}}<span class="ord">{{.Date}}</span> at <b class="tal">{{.C.Clock}}</b>{{with .C.Until}} until <span class="ord">{{.}}</span> at <b class="tal">{{$.UntilClock}}</b>{{end}}{{with .C.Where}} in <span class="ord" lang="no">{{.}}</span>{{end}}, by {{if .G.Board}}<a href="/board/{{.G.ID}}" lang="no">{{.G.Name}}</a>{{else}}<span lang="no">{{.G.Name}}</span>{{end}}.{{if .Free}} Anyone can come.{{end}}</p>
 </div>
 {{with .Poster}}{{template "poster" .}}{{end}}
 {{with .Desc}}<p class="tavletekst" lang="no">{{.}}</p>{{end}}
@@ -488,9 +488,10 @@ room for <input type="number" name="max" class="felt felt-tal" min="1" placehold
 <li class="grupperad"><span class="gruppenamn"><a href="{{.Href}}" target="_blank">{{.Title}}</a></span> <span class="gruppetal">{{.Kind}}, {{.Size}}</span></li>{{end}}
 </ul>
 </div>{{end}}
-<p><a class="btn" href="/ics/{{.Key}}" download>Add to calendar</a> <a class="btn" href="/board/{{.G.ID}}">The whole board</a></p>
+<p><a class="btn" href="/ics/{{.Key}}" download>Add to calendar</a>{{if .G.Board}} <a class="btn" href="/board/{{.G.ID}}">The whole board</a>{{end}}</p>
 </div>
 </div>
+{{template "dokk" .Dock}}
 {{template "foot" .}}{{end}}
 
 {{/* An event's poster, whole: its own shape, its own colours. */}}

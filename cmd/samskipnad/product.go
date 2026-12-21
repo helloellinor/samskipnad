@@ -696,10 +696,16 @@ func (a *App) eventPage(w W, r R, key string, notes map[string]note) {
 	me, ok := a.me(r)
 	if !ok {
 		// A visitor: an event on a board, or the way in.
-		if r.Method == http.MethodGet && a.visitorEvent(w, r, key) {
+		if r.Method == http.MethodGet &&
+			a.visitorEvent(w, r, key, Person{}) {
 			return
 		}
 		http.Redirect(w, r, "/", http.StatusSeeOther)
+		return
+	}
+	// Someone not in the group sees a public event as a visitor
+	// does: never the names of the people coming.
+	if a.visitorEvent(w, r, key, me) {
 		return
 	}
 	var d map[string]any
