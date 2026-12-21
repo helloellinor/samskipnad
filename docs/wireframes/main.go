@@ -36,11 +36,29 @@ func main() {
 		log.Fatal(err)
 	}
 	for _, sh := range sheets {
-		p := filepath.Join(*out, sh.file+".svg")
-		err := os.WriteFile(p, []byte(sheet(sh.title, sh.alts)), 0o644)
-		if err != nil {
-			log.Fatal(err)
-		}
-		log.Print(p)
+		write(*out, sh.file, sheet(sh.title, sh.alts))
 	}
+	// The picks as tiles, at 390, 768 and 1280 (LAYOUT.md).
+	bentos := []struct {
+		file, title string
+		rows        [][]screen
+	}{
+		{"6-bento-week-event", "Tiles: the week and an event",
+			[][]screen{{weekBento}, {eventBento, chatPage}}},
+		{"7-bento-group-you", "Tiles: a group, running it, and you",
+			[][]screen{{groupBento}, {runBento}, {youBento}}},
+		{"8-bento-board", "Tiles: the board's two views",
+			[][]screen{{boardListBento}, {boardPostersBento}}},
+	}
+	for _, b := range bentos {
+		write(*out, b.file, bentoSheet(b.title, b.rows))
+	}
+}
+
+func write(dir, file, svg string) {
+	p := filepath.Join(dir, file+".svg")
+	if err := os.WriteFile(p, []byte(svg), 0o644); err != nil {
+		log.Fatal(err)
+	}
+	log.Print(p)
 }

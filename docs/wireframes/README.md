@@ -18,6 +18,9 @@ Only the PNGs are kept; the SVGs are made again from the Go.
    You A+C and Board B+C merged, and the group page drawn again.
 5. `5-board-views`: the board keeps both views, the list (B+C) and
    the grid of posters in their own sizes (C), with a switch.
+6. `6-bento-week-event`, `7-bento-group-you`, `8-bento-board`: every
+   pick as tiles at 390, 768 and 1280 px. The group page is D and E
+   merged. The rules the code follows are in `LAYOUT.md`.
 
 The same measures hold on every screen: one edge inset of 16 px,
 controls 44 px tall with 8 px corners, cards 20 px corners with a
