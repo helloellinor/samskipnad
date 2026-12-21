@@ -48,6 +48,54 @@ func TestBoardOffStaysPrivate(t *testing.T) {
 	}
 }
 
+// Someone signed in who is not in the group sees a public event the
+// way a visitor does, board or not: no names. They still answer a
+// café anyone can come to, for themselves.
+func TestStrangerSeesNoNames(t *testing.T) {
+	st := newSite(t)
+	var cafe string
+	st.app.s.Read(func(s State, _ []Entry) {
+		cafe = s.Events["cafe"].all()[0].Key()
+	})
+	// Amir comes to the café; so does Ola, a member.
+	res, page := st.visitor("amir").get("/e/" + cafe)
+	if res.StatusCode != 200 || !strings.Contains(page,
+		"Language café") {
+		t.Fatalf("the café for amir: %d", res.StatusCode)
+	}
+	if strings.Contains(page, ">Ola") {
+		t.Error("amir sees ola on the café")
+	}
+	if !strings.Contains(page, `hx-post="/answer"`) ||
+		!strings.Contains(page, `name="for" value="amir"`) {
+		t.Error("amir cannot answer the café")
+	}
+	if strings.Contains(page, `href="/board/maallag"`) {
+		t.Error("a link to a board that is not open")
+	}
+	// A stranger on the team's public match: no children's names,
+	// and nothing to answer.
+	_, page = st.visitor("ingrid").get("/e/match")
+	for _, name := range matchNames {
+		if strings.Contains(page, ">"+name) {
+			t.Errorf("ingrid sees %s", name)
+		}
+	}
+	if strings.Contains(page, `hx-post="/answer"`) {
+		t.Error("ingrid may answer the match")
+	}
+	// Members still see who is coming.
+	if _, p := st.visitor("ragnhild").get("/e/" + cafe); !strings.
+		Contains(p, "Amir") {
+		t.Error("the organizer does not see amir")
+	}
+	// Private stays private to a stranger.
+	if res, _ := st.visitor("ingrid").get("/e/camp"); res.
+		StatusCode != 404 {
+		t.Errorf("the camp for a stranger: %d", res.StatusCode)
+	}
+}
+
 func TestBoardOn(t *testing.T) {
 	st := newSite(t)
 	// Only an organizer turns it on.

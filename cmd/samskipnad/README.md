@@ -719,9 +719,11 @@ removed from `/you`, so one on a lost phone stays valid (the phone's
 own lock guards it); a recovery code signs out its cookie only. No QR
 code for the link. English only, with no translation keys. A visitor to an open
 event (Amir and the café) has a screen only if the group has a
-public board; otherwise they reach it through the open calendar. A
-signed-in stranger on a public event still gets the member page,
-with the names of people coming. The dock's height is a guess in CSS where
+public board; otherwise they reach it through the open calendar.
+Signed in, someone not in the group gets the same visitor page for
+any public event (since 2026-12-21; before, it was the member page,
+with the names of people coming), plus the dock if they may answer,
+as Amir does for the café. The dock's height is a guess in CSS where
 kjernekraft measures it; with three children it can cover the last
 row on a phone. Group settings are not built. Invite links are
 random; an address like `bitraf.no/maallaget` is the next step.
