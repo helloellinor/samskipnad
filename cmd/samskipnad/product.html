@@ -472,7 +472,7 @@ room for <input type="number" name="max" class="felt felt-tal" min="1" placehold
 {{template "foot" .}}{{end}}
 
 {{/* An event's poster, whole: its own shape, its own colours. */}}
-{{define "poster"}}<figure class="poster"><img src="{{.Src}}" alt="{{.Alt}}"{{with .Width}} width="{{.}}"{{end}}{{with .Height}} height="{{.}}"{{end}}></figure>{{end}}
+{{define "poster"}}<figure class="poster"><img src="{{.Src}}" alt="{{.Alt}}"{{with .Srcset}} srcset="{{.}}" sizes="(max-width: 40rem) 100vw, 36rem"{{end}}{{with .Width}} width="{{.}}"{{end}}{{with .Height}} height="{{.}}"{{end}}></figure>{{end}}
 
 {{define "create"}}{{template "head" .}}
 <div class="heimeoppsett">

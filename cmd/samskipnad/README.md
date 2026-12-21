@@ -114,10 +114,17 @@ many it keeps for another name (`sayElsewhere`). The tests are in
   event (`POST /poster/{key}`), always with words for anyone who
   cannot see it; the log refuses a poster without them. JPEG, PNG
   or GIF, up to 10 MB and 10000 pixels a side (read from the
-  header, before anything is unpacked). Kept beside the log like a
-  paper; the event holds a JSCalendar Link with `rel: "icon"`,
-  `display: "graphic"`, the words as its `title`, and its `width`
-  and `height`.
+  header, before anything is unpacked). The picture is not kept as
+  it came: `resize.go` turns it the way its EXIF says, makes copies
+  600 and 1200 wide (a narrower one stays at its own width) by
+  averaging pixels, and encodes them again, JPEG as JPEG and the
+  rest as PNG. Only pixels survive; place, camera and date do not.
+  WebP is refused with a plain message (the standard library has
+  no WebP decoder), and a GIF that moves keeps its first picture.
+  Each copy is kept beside the log like a paper; the event holds a
+  JSCalendar Link for each, with `rel: "icon"`, `display:
+  "graphic"`, the words as its `title`, and its `width` and
+  `height`. Pages offer them as a `srcset`.
 - **Recovery codes** (`recover.go`). On `/you`, "Make codes"
   (`POST /you/recovery-codes`) shows
   eight codes once (`Cache-Control: no-store`); making new ones kills
