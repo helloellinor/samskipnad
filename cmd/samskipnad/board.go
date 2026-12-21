@@ -37,6 +37,7 @@ func onBoard(st State, ev Event) bool {
 type boardCard struct {
 	Key, Title, Clock, Until, Where, Length string
 	Cancelled                               bool
+	Poster                                  *poster // nil: a text card
 	start                                   time.Time
 }
 
@@ -58,6 +59,9 @@ func newBoardCard(o Occurrence) boardCard {
 	}
 	if o.Days() > 1 {
 		c.Until = o.End.Format("Mon 2 Jan")
+	}
+	if p, ok := posterOf(o.Event); ok {
+		c.Poster = &p
 	}
 	return c
 }
@@ -117,8 +121,37 @@ func (a *App) board(w W, r R) {
 		http.NotFound(w, r)
 		return
 	}
+	base := a.pk.originOf(r)
+	g := d["G"].(Group)
+	og := openGraph{Title: g.Name, Description: g.Description,
+		URL: base + "/board/" + gid}
+	for _, day := range d["Days"].([]boardDay) {
+		for _, c := range day.Cards {
+			if c.Poster != nil && og.Image == "" {
+				og.picture(base, *c.Poster)
+			}
+		}
+	}
+	d["OG"], d["Sheet"] = og, boardSheet
 	d["Cal"] = a.boardCal(r, gid)
 	a.render(w, r, "board", d)
+}
+
+// boardSheet is the board's own few rules on top of kjernekraft's
+// sheet: the page quiet and grey, so the posters carry the colour.
+const boardSheet = "/static/samskipnad/board.css"
+
+// openGraph is what a shared link shows (ogp.me): a title, a line,
+// and the poster, at an address that works from anywhere.
+type openGraph struct {
+	Title, Description, URL string
+	Image, Alt, Type        string
+	Width, Height           int
+}
+
+func (og *openGraph) picture(base string, p poster) {
+	og.Image, og.Alt, og.Type = base+p.Src, p.Alt, p.Type
+	og.Width, og.Height = p.Width, p.Height
 }
 
 // boardCal is the board's open calendar, to subscribe to.
@@ -165,6 +198,7 @@ func (a *App) groupElsewhere(w W, r R, gid string) {
 // visitorEvent draws an event on a board for someone who is not in
 // its group. It says false if the event is not on a board.
 func (a *App) visitorEvent(w W, r R, key string) bool {
+	base := a.pk.originOf(r)
 	var d map[string]any
 	a.s.Read(func(st State, _ []Entry) {
 		o, found := findOccurrence(st, key)
@@ -185,9 +219,18 @@ func (a *App) visitorEvent(w W, r R, key string) bool {
 		if c.Until != "" {
 			d["UntilClock"] = o.End.Format("15:04")
 		}
+		og := openGraph{Title: ev.Title,
+			Description: o.Start.Format("Monday 2 January, 15:04") +
+				", " + g.Name,
+			URL: base + "/e/" + key}
+		if c.Where != "" {
+			og.Description += ", " + c.Where
+		}
 		if p, ok := posterOf(ev); ok {
 			d["Poster"] = p
+			og.picture(base, p)
 		}
+		d["OG"], d["Sheet"] = og, boardSheet
 	})
 	if d == nil {
 		return false

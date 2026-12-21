@@ -24,6 +24,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="csrf" content="{{.CSRF}}">
 <title>{{.Title}} — Samskipnad</title>
+{{with .OG}}<meta property="og:type" content="website">
+<meta property="og:site_name" content="Samskipnad">
+<meta property="og:title" content="{{.Title}}">
+{{with .Description}}<meta property="og:description" content="{{.}}">
+{{end}}<meta property="og:url" content="{{.URL}}">
+{{with .Image}}<meta property="og:image" content="{{.}}">
+<meta property="og:image:type" content="{{$.OG.Type}}">
+<meta property="og:image:width" content="{{$.OG.Width}}">
+<meta property="og:image:height" content="{{$.OG.Height}}">
+<meta property="og:image:alt" content="{{$.OG.Alt}}">
+<meta name="twitter:card" content="summary_large_image">
+{{end}}{{end}}
 <link rel="preload" href="/static/fonts/UnionGothic-Variable.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/static/fonts/Ubuntu-R.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/css/kjernekraft.css">
@@ -82,12 +94,14 @@
 .tekstliste .grupperad { flex-wrap: wrap; align-items: baseline;
   gap: 0 var(--rom-2); }
 .tekstliste .pratord { flex-basis: 100%; order: 3; }
+/* (The board's own rules are in board.css.) */
 /* A poster is shown whole, as it was made: never cropped, filtered
    or tinted. Its width and height keep its room while it loads. */
 .poster { margin: 0 0 var(--rom-4); max-width: 36rem; }
 .poster img { display: block; width: 100%; height: auto; }
 #poster textarea { width: 100%; }
 </style>
+{{with .Sheet}}<link rel="stylesheet" href="{{.}}">{{end}}
 </head><body>
 {{template "merke_defs"}}
 {{/* The header is kjernekraft's, without the studio's ring mark: the
@@ -418,27 +432,35 @@ room for <input type="number" name="max" class="felt felt-tal" min="1" placehold
 {{/* A group's public board (board.go): its public events for the
      week, day by day, for anyone. */}}
 {{define "board"}}{{template "head" .}}
-<div class="heimeoppsett tavle">
-<div class="heimespalte">
+<div class="board">
 <div class="heimehovud">
 <h1 class="page-title" lang="no">{{.G.Name}}</h1>
 <p class="briefing">{{with .G.Description}}<span lang="no">{{.}}</span> {{end}}What's on, the next seven days.{{if .Member}} <a href="/g/{{.G.ID}}">Your group page</a>.{{end}}</p>
 </div>
-{{range .Days}}<section class="content-section tavledag">
-<h2 class="section-title">{{if .Today}}Today{{else}}{{.Name}}{{end}} <span class="tavledato">{{.Date}}</span></h2>
-<ul class="gruppeliste">{{range .Cards}}{{template "tavlekort" .}}{{end}}</ul>
-</section>{{else}}<p class="no-data">Nothing public in the next seven days.</p>{{end}}
-{{with .Cal}}<div class="content-section">
+{{with .Days}}<div class="wall">{{range .}}
+<section class="wall-day">
+<h2 class="wall-date">{{if .Today}}Today{{else}}{{.Name}}{{end}} <span>{{.Date}}</span></h2>
+<ol class="wall-list">{{range .Cards}}
+<li>{{template "wallcard" .}}</li>{{end}}
+</ol>
+</section>{{end}}
+</div>{{else}}<p class="no-data">Nothing public in the next seven days.</p>{{end}}
+{{with .Cal}}<div class="content-section board-foot">
 <h2 class="section-title">Calendar</h2>
-<p class="merknad opplysing">Every public event, in your phone's calendar.</p>
+<p class="merknad">Every public event, in your phone's calendar.</p>
 {{template "kalenderlenkje" .}}
 </div>{{end}}
 </div>
-</div>
 {{template "foot" .}}{{end}}
 
-{{define "tavlekort"}}<li class="grupperad tavlekort"><span class="gruppenamn"><a href="/e/{{.Key}}" lang="no">{{.Title}}</a>{{if .Cancelled}} <b>cancelled</b>{{end}}</span>
-<span class="gruppetal"><b class="tal">{{.Clock}}</b>{{with .Until}} until {{.}}{{end}}{{with .Where}} · <span lang="no">{{.}}</span>{{end}}</span></li>{{end}}
+{{/* One event on the wall: its poster whole, or a plain card of
+     words, and when, what and where under it. */}}
+{{define "wallcard"}}<a class="wall-card{{if not .Poster}} wall-text{{end}}" href="/e/{{.Key}}">
+{{with .Poster}}<img src="{{.Src}}" alt="{{.Alt}}"{{with .Srcset}} srcset="{{.}}" sizes="(max-width: 40rem) 100vw, 18rem"{{end}}{{with .Width}} width="{{.}}"{{end}}{{with .Height}} height="{{.}}"{{end}} loading="lazy">{{end}}
+<span class="wall-when"><b>{{.Clock}}</b>{{with .Until}} until {{.}}{{end}}{{if .Cancelled}} · cancelled{{end}}</span>
+<span class="wall-title" lang="no">{{.Title}}</span>
+{{with .Where}}<span class="wall-where" lang="no">{{.}}</span>{{end}}
+</a>{{end}}
 
 {{/* One event on a board, for a visitor: what, when, where, the
      papers. No names of people coming. */}}

@@ -53,6 +53,13 @@ func (c *ics) about(ev Event, base string) {
 		}
 		c.w("ATTACH;FMTTYPE=" + l.ContentType + ":" + base + l.Href)
 	}
+	// The poster, as RFC 7986 has it. A calendar fetches it without
+	// a cookie, so only a public event's: a private one's would not
+	// open. iCalendar has no place for its words.
+	if p, ok := posterOf(ev); ok && ev.Privacy == "public" {
+		c.w("IMAGE;VALUE=URI;DISPLAY=GRAPHIC;FMTTYPE=" + p.Type +
+			":" + base + p.Src)
+	}
 	if ev.Status == "cancelled" {
 		c.w("STATUS:CANCELLED")
 	} else {
@@ -276,6 +283,14 @@ func apEvent(o Occurrence, base string) map[string]any {
 	}
 	if papers != nil {
 		obj["attachment"] = papers
+	}
+	// The poster as an Image, its words as name: Mastodon shows
+	// that as the picture's description.
+	if p, ok := posterOf(ev); ok {
+		obj["image"] = map[string]any{
+			"type": "Image", "url": base + p.Src, "name": p.Alt,
+			"mediaType": p.Type,
+			"width":     p.Width, "height": p.Height}
 	}
 	if ev.Description != "" {
 		obj["content"] = ev.Description
