@@ -281,7 +281,7 @@ type alt struct {
 // sheet lays alternatives side by side, each a phone with its name
 // over it and its notes under it.
 func sheet(title string, alts []alt) string {
-	top := 96.0
+	top := 128.0
 	w := float64(len(alts))*(pw+gapX) - gapX + 2*gapX
 	h := top + 56 + ph + 120
 	s := &svg{}
@@ -293,8 +293,9 @@ func sheet(title string, alts []alt) string {
 	s.text(gapX, 28, 24, 700, ink, "start", title)
 	s.text(gapX, 64, 14, 400, dim, "start", "Filled: the one "+
 		"primary. Outlined: secondary. Bold word in dashes: a quiet "+
-		"button and its tap area. Grey panel: one group. Controls "+
-		"44 tall, 16 from each edge.")
+		"button and its tap area.")
+	s.text(gapX, 86, 14, 400, dim, "start", "Grey panel: one "+
+		"group. Controls 44 tall, 16 from each edge.")
 	for i, a := range alts {
 		x := gapX + float64(i)*(pw+gapX)
 		s.text(x, top, 15, 600, dim, "start", a.head)
