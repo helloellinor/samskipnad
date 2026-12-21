@@ -1285,7 +1285,7 @@ var productHTML string
 // Our own scripts: making and using passkeys (passkey.js), and
 // marking the header link for pages below a section (seksjon.js).
 //
-//go:embed passkey.js seksjon.js
+//go:embed passkey.js seksjon.js board.css
 var scripts embed.FS
 
 var product = template.Must(template.New("").Funcs(template.FuncMap{

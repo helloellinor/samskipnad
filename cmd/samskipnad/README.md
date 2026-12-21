@@ -125,6 +125,17 @@ many it keeps for another name (`sayElsewhere`). The tests are in
   JSCalendar Link for each, with `rel: "icon"`, `display:
   "graphic"`, the words as its `title`, and its `width` and
   `height`. Pages offer them as a `srcset`.
+- **The poster wall** (`/board/{gid}`, `board.css`). One column per
+  day, events in time order, each poster at the column's width and
+  its own height: never cropped, filtered or tinted (a test reads
+  `board.css` for that). An event without a poster is a plain card
+  of words, the same width. On a phone the days stack. The sheet
+  sits on kjernekraft's and turns its accents to ink and hairlines,
+  so the posters carry the colour. The poster is in the feeds too:
+  iCalendar `IMAGE;DISPLAY=GRAPHIC` (RFC 7986; public events only,
+  since a calendar has no cookie), ActivityPub `image` with the
+  words as `name`, and `og:image` with `og:image:alt` on the board
+  and on a visitor's event page.
 - **Recovery codes** (`recover.go`). On `/you`, "Make codes"
   (`POST /you/recovery-codes`) shows
   eight codes once (`Cache-Control: no-store`); making new ones kills

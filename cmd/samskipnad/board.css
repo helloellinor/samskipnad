@@ -1,0 +1,88 @@
+/* A public board, on top of kjernekraft's sheet. The page is quiet
+   and grey: ink on paper, hairlines, no colour of its own. The
+   posters carry all of it, whole, as they were made: never cropped,
+   filtered or tinted.
+
+   On a wide screen each day is a column of fixed width, and the week
+   scrolls sideways. On a phone the days stack, one under the other,
+   each poster the width of the screen. */
+
+/* kjernekraft's teal, coral and the like turn to ink. */
+:root {
+  --merke: var(--blekk);
+  --merke-lys: var(--blekk-lys);
+  --aatvaring: var(--haarlina);
+}
+.merknad, .merknad.opplysing { --merknadsfarge: var(--haarlina); }
+
+/* The wall wants the whole width. */
+main:has(.board) { max-width: none; }
+.board .heimehovud, .board-foot { max-width: 40rem; }
+
+.wall {
+  display: flex;
+  align-items: flex-start;
+  gap: 0;
+  margin: var(--rom-6) calc(-1 * var(--sidefyll)) var(--rom-7);
+  padding: 0 var(--sidefyll);
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+}
+.wall-day {
+  flex: 0 0 18rem;
+  scroll-snap-align: start;
+  padding: 0 var(--rom-4);
+  border-left: 1px solid var(--haarlina);
+}
+.wall-day:first-child { padding-left: 0; border-left: 0; }
+.wall-date {
+  font-size: 1.1rem;
+  margin: 0 0 var(--rom-4);
+  padding-bottom: var(--rom-2);
+  border-bottom: 1px solid var(--haarlina);
+}
+.wall-date span { font-weight: 400; color: var(--blekk-lys); }
+.wall-list { list-style: none; margin: 0; padding: 0; }
+.wall-list li { margin: 0 0 var(--rom-6); }
+
+/* A card: the poster, then when, what, where. */
+.wall-card {
+  display: block;
+  color: var(--blekk);
+  text-decoration: none;
+}
+.wall-card img {
+  display: block;
+  width: 100%;
+  height: auto; /* its own shape, whatever it is */
+  margin-bottom: var(--rom-2);
+}
+.wall-card span { display: block; overflow-wrap: anywhere; }
+.wall-when { font-size: .85rem; color: var(--blekk-lys); }
+.wall-when b { font-family: var(--skrift-tal); font-weight: 400; }
+.wall-title { font-weight: 600; line-height: 1.25; }
+.wall-where { font-size: .9rem; color: var(--blekk-lys); }
+.wall-card:hover .wall-title,
+.wall-card:focus-visible .wall-title { text-decoration: underline; }
+
+/* No poster: the same width, words on a plain card. */
+.wall-text {
+  border: 1px solid var(--haarlina);
+  padding: var(--rom-4);
+}
+.wall-text .wall-title { font-size: 1.35rem; margin: var(--rom-1) 0; }
+
+@media (max-width: 40rem) {
+  .wall {
+    display: block;
+    margin-inline: 0;
+    padding: 0;
+    overflow: visible;
+  }
+  .wall-day,
+  .wall-day:first-child {
+    padding: 0;
+    border-left: 0;
+    margin-bottom: var(--rom-5);
+  }
+}
