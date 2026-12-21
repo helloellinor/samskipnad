@@ -111,17 +111,6 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	if *hs != "" {
-		m, err := NewMirror(*hs, *reg, *server, s)
-		if err != nil {
-			log.Fatal(err)
-		}
-		m.links = links
-		m.now = clock.Now
-		mirror = m
-		s.Listen(m.Send)
-		log.Printf("mirroring to %s as an application service", *hs)
-	}
 	log.Printf("listening on http://%s", *addr)
 	keyPath, pkPath, secPath := "", "", ""
 	if *path != "" {
@@ -161,6 +150,26 @@ func main() {
 	subs, err := newSubmissions(subsPath)
 	if err != nil {
 		log.Fatal(err)
+	}
+	if *hs != "" {
+		m, err := NewMirror(*hs, *reg, *server, s)
+		if err != nil {
+			log.Fatal(err)
+		}
+		m.links = links
+		m.now = clock.Now
+		m.subs, m.files = subs, files
+		mirror = m
+		s.Listen(m.Send)
+		// Each board's queue room (queueroom.go): what waits, and
+		// what was answered, behind the log's own entries.
+		for _, sub := range subs.list(func(Submission) bool {
+			return true
+		}) {
+			m.submitted(sub)
+		}
+		subs.Listen(m.submitted)
+		log.Printf("mirroring to %s as an application service", *hs)
 	}
 	if *backupDir != "" {
 		go backupDaily(s, *path, *backupDir)

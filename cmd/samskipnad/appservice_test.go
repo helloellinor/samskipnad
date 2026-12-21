@@ -61,6 +61,7 @@ type fakeHS struct {
 	joined  map[string]bool            // room user
 	calls   []string
 	invites []string // room user, for every invite asked for
+	uploads []string // content type, for every upload
 }
 
 type fakeEvent struct {
@@ -113,6 +114,9 @@ func (f *fakeHS) ServeHTTP(w W, r R) {
 		return fmt.Sprintf("%s%d:test", p, f.n)
 	}
 	switch {
+	case r.URL.Path == "/_matrix/media/v3/upload":
+		f.uploads = append(f.uploads, r.Header.Get("Content-Type"))
+		ok(map[string]string{"content_uri": newID("mxc://test/m")})
 	case parts[0] == "directory":
 		id, found := f.aliases[parts[2]]
 		if !found {
@@ -182,6 +186,20 @@ func (f *fakeHS) ServeHTTP(w W, r R) {
 			}
 			f.member(room, who.User, "invite")
 			ok(map[string]any{})
+		case "members":
+			type member struct {
+				User    string          `json:"state_key"`
+				Content json.RawMessage `json:"content"`
+			}
+			var chunk []member
+			for k, c := range f.state {
+				u, found := strings.CutPrefix(k,
+					room+" m.room.member ")
+				if found {
+					chunk = append(chunk, member{u, c})
+				}
+			}
+			ok(map[string]any{"chunk": chunk})
 		case "kick":
 			var who struct {
 				User string `json:"user_id"`
