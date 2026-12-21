@@ -7,11 +7,13 @@ CSS only: grid, media queries, `position`. No script moves anything.
 
 ## Widths
 
-| width          | columns | page inset | gap  |
-|----------------|---------|------------|------|
-| below 48rem    | 1       | 1rem       | .75rem |
-| 48rem to 80rem | 2       | 1.5rem     | 1rem |
-| 80rem and up   | 3       | 2rem       | 1rem |
+| width          | columns | gap between tiles   |
+|----------------|---------|---------------------|
+| below 48rem    | 1       | 2rem                |
+| 48rem to 80rem | 2       | 2.5rem down, 2rem across |
+| 80rem and up   | 3       | 2.5rem down, 2rem across |
+
+The page inset is the house's own (`--sidefyll`).
 
 The page is at most 90rem wide, centred. A column is never narrower
 than a phone's tile (22rem), which is why two columns start at 48rem
@@ -21,26 +23,28 @@ get smaller.
 
 ## Tiles
 
-- A tile is a grey panel: corner 1.5rem, inset 1rem. Controls inside
-  are 2.75rem (44 px) tall with a .5rem corner, so corners are
-  concentric (1.5 = .5 + 1).
-- Its name sits top left, in the reading font, dim, normal case. The
-  name's ink starts 1rem down, as far as it starts in from the left.
-- The page's order is the phone's order, which is the order of
-  importance. Wider templates only place tiles; tab order and reading
-  order stay the page's order.
-- Rows are as tall as their tallest tile; tiles in a row stretch to
-  it (`align-items: stretch`).
-- The head tile names the page and spans the full width, unless the
-  template gives it a neighbour.
+- A tile is invisible: no panel, no border, no inset. The sheets draw
+  tiles grey to show where they sit; on the page only the gaps group
+  things. Controls are 2.75rem (44 px) tall with a .5rem corner.
+- Its name sits top left, in the reading font, dim, normal case.
+- Columns, not rows. A grid row is as tall as its tallest tile, and a
+  short tile beside a tall one leaves a hole, so the tiles live in up
+  to three column boxes (`.spalte-a`, `-b`, `-c`) that each run at
+  their own pace. Below 48rem the boxes are `display: contents` and
+  `order` puts the tiles in the phone's sequence.
+- The phone's sequence is the order of importance. The page's own
+  order is the columns', a, then b, then c.
+- The head tile's title fits its column (`9cqi`, at most 4rem) and
+  breaks inside a word only when one word is wider than the column.
 
 ## Actions
 
 - One filled button per screen, at most.
-- On a phone a screen's main action is a fixed foot. It is the same
-  element as on wider screens, not a copy: below 48rem it is
-  `position: fixed` at the bottom, and `main` gets bottom padding as
-  tall as it; from 48rem it is `position: static` in its tile.
+- On a phone a screen's main action is the foot of the screen. It is
+  the same element as on wider screens, not a copy: below 48rem it
+  is last in the page and `position: sticky; bottom: 0`, so it needs
+  no guessed padding; from 48rem it is `position: static` in its
+  tile.
   - Event: the answer switches; wider, the Answer tile.
   - Group: New event and Invite; wider, the end of the head tile.
   - Run the group, the board: Save, Subscribe; wider, the head tile.
@@ -73,6 +77,8 @@ at 1280 px. No poster is cropped.
 ## Templates
 
 Each line is one `grid-template-areas` row; `.` is an empty cell.
+These are where the tiles sit; when a screen is built, they become
+column boxes as described under Tiles.
 
 Week B
 
@@ -80,11 +86,14 @@ Week B
     768:  "head head" "week answer" "week groups"
     1280: "head head head" "week answer groups"
 
-Event A (answer is the fixed foot on a phone)
+Event A, built (cmd/samskipnad/product.html, "event"). The answer is
+the foot on a phone; the organizer's tiles follow the chat there.
 
-    390:  head / who / place / chat
-    768:  "head answer" "who chat" "place chat"
-    1280: "head answer chat" "who place chat"
+    390:  head / who / place / papers / form / chat / organizer…
+          / answer
+    768:  a: head, place, papers, form, organizer…
+          b: answer, who, then c: chat, below b
+    1280: a | b | c side by side
 
 Group (D's week and E's board)
 

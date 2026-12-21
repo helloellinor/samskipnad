@@ -741,12 +741,14 @@ func (a *App) eventPage(w W, r R, key string, notes map[string]note) {
 				"/e/" + key + "?fane=" + t.Key, n, false})
 		}
 		tabs[on].On = true
+		// The answers are on the page itself (the Answer tile), so
+		// the dock stays shut here.
 		dock := dockFor(st, o, me.ID)
-		dock.Open, dock.CSRF = true, a.ses.Token(r)
 		org := st.organizes(ev.Group, me.ID)
 		d = map[string]any{
-			"Title": ev.Title, "C": dock.C, "Dock": dock,
-			"Tabs": tabs, "List": by[tabs[on].Key],
+			"Title": ev.Title, "C": dock.C,
+			"SvarNote": notes["svar"],
+			"Tabs":     tabs, "List": by[tabs[on].Key],
 			"Summary": summary(ev.JoinMode, ev.MaxAttendees, count),
 			"Tab":     "week", "Key": key, "Org": org,
 			"Err":    r.FormValue("err"),
@@ -773,6 +775,12 @@ func (a *App) eventPage(w W, r R, key string, notes map[string]note) {
 	})
 	if d == nil {
 		http.NotFound(w, r)
+		return
+	}
+	// ?chat is the chat on a page of its own, for a phone, where the
+	// event page shows the chat as one row.
+	if _, ok := d["Chat"]; ok && r.URL.Query().Has("chat") {
+		a.render(w, r, "pratside", d)
 		return
 	}
 	a.render(w, r, "event", d)
@@ -970,6 +978,29 @@ type answerRow struct {
 	Shown   string // what the roster makes of it: waiting, say
 	Waiting int
 	Buttons []dockButton
+	Switch  []dockButton // the event page's switch (answerSwitch)
+}
+
+// answerSwitch is one person's answer as a switch: every answer they
+// can give, side by side, the one given pressed. Nothing is pressed
+// until they answer.
+func answerSwitch(mode, status, shown string) []dockButton {
+	segs := []dockButton{{Label: "Coming", Status: "accepted"},
+		{Label: "Not coming", Status: "declined"}}
+	switch mode {
+	case JoinInvite:
+		segs = []dockButton{segs[0],
+			{Label: "Maybe", Status: "tentative"}, segs[1]}
+	case JoinRestricted:
+		segs[0].Label, segs[1].Label = "Booked", "Not booked"
+	}
+	for i := range segs {
+		segs[i].Pressed = segs[i].Status == status
+		if segs[i].Status == "accepted" && shown == "waiting" {
+			segs[i].Label = "Waiting"
+		}
+	}
+	return segs
 }
 
 // weekCard is one occurrence as the viewer sees it.
@@ -1119,6 +1150,7 @@ func card(st State, o Occurrence, me string, org bool) weekCard {
 			Shown: shown, Waiting: waiting,
 			Label:   statusWord(ev.JoinMode, shown),
 			Buttons: dockButtons(ev.JoinMode, status),
+			Switch:  answerSwitch(ev.JoinMode, status, shown),
 		})
 	}
 	if org {
@@ -1259,6 +1291,17 @@ func (a *App) answer(w W, r R) {
 		return
 	}
 	key := occKey(rsvp.Event, rsvp.RecurrenceID)
+	// From the event page's own switch: the page comes back whole,
+	// with what went wrong under the switch.
+	if r.FormValue("page") == "event" {
+		var n map[string]note
+		if err != nil {
+			n = map[string]note{
+				"svar": {sentence(err.Error()), true}}
+		}
+		a.eventPage(w, r, key, n)
+		return
+	}
 	var d dockData
 	found := false
 	a.s.Read(func(st State, _ []Entry) {
@@ -1291,7 +1334,7 @@ var productHTML string
 // Our own scripts: making and using passkeys (passkey.js), and
 // marking the header link for pages below a section (seksjon.js).
 //
-//go:embed passkey.js seksjon.js board.css
+//go:embed passkey.js seksjon.js board.css ruter.css
 var scripts embed.FS
 
 var product = template.Must(template.New("").Funcs(template.FuncMap{

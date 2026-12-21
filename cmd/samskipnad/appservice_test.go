@@ -932,6 +932,31 @@ func TestChatOnThePage(t *testing.T) {
 	if code, _ := do("amir", "GET", "/prat?e=party", nil); code != 404 {
 		t.Errorf("amir reads the party chat at /prat: %d", code)
 	}
+	// On a phone the chat is a page of its own; your lines are a run
+	// marked as yours.
+	code, alone := do("ola", "GET", "/e/match?chat", nil)
+	if code != 200 || !strings.Contains(alone, `class="pratside"`) ||
+		!strings.Contains(alone, `prat-run mi`) {
+		t.Errorf("the chat's own page: %d", code)
+	}
+	// The event page's switch answers and gets the page back, the
+	// answer given pressed; what went wrong shows under the switch.
+	answer := func(who string) string {
+		code, body := do("ola", "POST", "/answer", url.Values{
+			"event": {"match"}, "for": {who},
+			"status": {"declined"}, "page": {"event"}})
+		if code != 200 || !strings.Contains(body, `id="hending"`) {
+			t.Errorf("answer for %s: %d", who, code)
+		}
+		return body
+	}
+	if !strings.Contains(answer("emil"),
+		`value="declined" aria-pressed="true"`) {
+		t.Error("emil's answer is not pressed")
+	}
+	if !strings.Contains(answer("ola"), "not a member") {
+		t.Error("no word for an answer that went wrong")
+	}
 }
 
 func TestParseAnswer(t *testing.T) {

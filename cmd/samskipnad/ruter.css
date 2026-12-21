@@ -1,0 +1,217 @@
+/* Tiles (docs/wireframes/LAYOUT.md). A page is a grid of tiles that
+   reflows: one column on a phone, two from 48rem, three from 80rem.
+   The tiles have no panel of their own; the grid's gaps are what
+   group things. The same tiles in the same order at every width;
+   only where they sit changes. Contents never get smaller.
+
+   Also here: the plain buttons, the switch, and the chat. */
+
+main:has(.ruter) { max-width: 90rem; }
+
+.ruter {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2rem;
+  align-items: start;
+}
+.rute { min-width: 0; }
+
+/* The tiles come in up to three columns (.spalte-a, -b, -c), so each
+   column runs at its own pace and no tile waits for its neighbour's
+   row. On a phone the columns are not boxes, and order puts the
+   tiles in the phone's sequence: the head, who, the rest, the chat,
+   the organizer's tiles, and the answers last as the foot. */
+.spalte { display: contents; }
+@media (max-width: 47.99rem) {
+  .ruter .rute-hovud { order: -2; }
+  .ruter .rute-folk { order: -1; }
+  .ruter .rute-prat { order: 1; }
+  .ruter .rute-styr { order: 2; }
+}
+.rute > :first-child { margin-top: 0; }
+.rute > :last-child { margin-bottom: 0; }
+
+/* A tile's name: top left, the reading font, dim, normal case. */
+.rutenamn {
+  font: 600 .95rem/1.3 var(--skrift);
+  color: var(--blekk-lys);
+  letter-spacing: 0;
+  text-transform: none;
+  margin: 0 0 .75rem;
+}
+
+/* From 48rem: a beside b over c; the spare height goes below c. */
+@media (min-width: 48rem) {
+  .ruter {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto 1fr;
+    gap: 2.5rem 2rem;
+  }
+  .spalte { display: flex; flex-direction: column; gap: 2.5rem; }
+  .spalte-a { grid-column: 1; grid-row: 1 / span 2; }
+  .spalte-b { grid-column: 2; grid-row: 1; }
+  .spalte-c { grid-column: 2; grid-row: 2; align-self: stretch; }
+  /* The big title fits its column: no break inside a word unless
+     one word is wider than the column. */
+  .rute-hovud { container-type: inline-size; }
+  .ruter .page-title {
+    font-size: min(4rem, 9cqi);
+    hyphens: manual; overflow-wrap: break-word;
+  }
+}
+/* From 80rem: a, b and c side by side. */
+@media (min-width: 80rem) {
+  .ruter {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: auto;
+  }
+  .spalte-a { grid-row: 1; }
+  .spalte-c { grid-column: 3; grid-row: 1; }
+}
+
+/* ---- buttons ----
+   Outlined is the usual button; filled is the one primary on a
+   screen. Both 2.75rem tall with a .5rem corner. */
+.knapp {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 2.75rem; padding: 0 1.25rem;
+  border: 1px solid var(--blekk); border-radius: .5rem;
+  background: none; color: var(--blekk);
+  font: 600 1rem/1.2 var(--skrift); text-align: center;
+  text-decoration: none; cursor: pointer;
+}
+.knapp:hover {
+  color: var(--blekk);
+  background: color-mix(in srgb, var(--blekk) 6%, transparent);
+}
+.knapp.fylt { background: var(--blekk); color: var(--ark); }
+.knappar { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0 0; }
+@media (max-width: 47.99rem) {
+  .knappar > .knapp { flex: 1 1 0; }
+}
+
+/* ---- the switch ----
+   Answers side by side in one outline; the one given is filled. The
+   same look for the lists of who is coming (links there). */
+.brytar {
+  display: flex; gap: 2px; padding: 2px;
+  border: 1px solid var(--blekk); border-radius: .5rem;
+}
+.brytar > * {
+  flex: 1 1 0; min-width: 0; min-height: calc(2.75rem - 6px);
+  display: flex; align-items: center; justify-content: center;
+  padding: 0 .375rem; border: 0; border-radius: .375rem;
+  background: none; color: var(--blekk);
+  font: 600 .95rem/1.15 var(--skrift); text-align: center;
+  text-decoration: none; cursor: pointer;
+}
+.brytar > [aria-pressed="true"],
+.brytar > [aria-current="page"] {
+  background: var(--blekk); color: var(--ark);
+}
+.brytar + * { margin-top: .5rem; }
+
+/* ---- the answers ----
+   A row per person: the name, then the switch. On a phone the tile
+   is the foot of the screen: last in the page and sticky, so it
+   stays in view without a guessed height. */
+.svarlinje {
+  display: flex; align-items: center; gap: .75rem; margin: 0;
+}
+.svarlinje + .svarlinje { margin-top: .5rem; }
+.svarnamn {
+  flex: 0 0 4rem; color: var(--blekk-lys); overflow-wrap: anywhere;
+}
+.svarlinje .brytar { flex: 1; }
+@media (max-width: 47.99rem) {
+  .ruter .rute-svar {
+    order: 99;
+    position: sticky; bottom: 0; z-index: 2;
+    margin-inline: calc(-1 * var(--sidefyll));
+    padding: .75rem var(--sidefyll)
+      calc(.75rem + env(safe-area-inset-bottom));
+    background: var(--ark);
+    border-top: 1px solid var(--haarlina);
+  }
+  .rute-svar .rutenamn { display: none; }
+}
+
+/* ---- the chat ----
+   Runs: a face, the name and the time once, the lines under. Your
+   own runs sit on a faint band. Newest at the bottom: the list's box
+   runs bottom-up, so it opens scrolled to the end. */
+.prat { display: flex; flex-direction: column; }
+.prat-rull {
+  display: flex; flex-direction: column-reverse;
+  min-height: 0; overflow-y: auto;
+}
+.prat-runar { list-style: none; margin: 0; padding: 0; }
+.prat-dag {
+  text-align: center; font-size: .8rem; color: var(--blekk-lys);
+  margin: .75rem 0;
+}
+.prat-run {
+  position: relative; min-height: 2.25rem;
+  margin: 0 0 .5rem; padding: .5rem .5rem .5rem 3.25rem;
+  border-radius: .5rem;
+}
+.prat-run.mi { background: color-mix(in srgb, var(--blekk) 6%, transparent); }
+.prat-andlet {
+  position: absolute; left: .5rem; top: .5rem;
+  width: 2.25rem; height: 2.25rem; border-radius: .5rem;
+  display: grid; place-items: center;
+  background: color-mix(in srgb, var(--blekk) 12%, transparent);
+  font-weight: 600;
+}
+.prat-kven { margin: 0; line-height: 1.3; }
+.prat-kven time {
+  margin-left: .5rem; font-size: .8rem; color: var(--blekk-lys);
+}
+.prat-line { margin: .125rem 0 0; overflow-wrap: anywhere; }
+.prat-via { font-size: .75rem; color: var(--blekk-lys); }
+.prat-skriv {
+  display: grid; grid-template-columns: minmax(0, 1fr) 2.75rem;
+  gap: .5rem; margin: .75rem 0 0;
+}
+.prat-skriv input {
+  width: 100%; height: 2.75rem; padding: 0 1rem;
+  border: 1px solid var(--haarlina); border-radius: 1.375rem;
+  box-shadow: none; background: var(--ark);
+}
+.prat-send {
+  flex: none; width: 2.75rem; height: 2.75rem; border: 0;
+  border-radius: 50%; background: var(--blekk); color: var(--ark);
+  font: 700 1.2rem/1 var(--skrift); cursor: pointer;
+}
+
+/* In a tile: one row that opens the chat's page on a phone; the whole
+   chat from 48rem, as tall as the window allows, beside the rest. */
+.prat-rad {
+  display: flex; align-items: baseline; gap: .75rem;
+  padding: .75rem 0; color: var(--blekk); text-decoration: none;
+  border-block: 1px solid var(--haarlina);
+}
+.prat-rad .rutenamn { margin: 0; color: var(--blekk); }
+.prat-sist {
+  flex: 1; min-width: 0; color: var(--blekk-lys);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+@media (max-width: 47.99rem) {
+  .rute-prat > .prat { display: none; }
+}
+@media (min-width: 48rem) {
+  .prat-rad { display: none; }
+  .rute-prat { position: sticky; top: 5rem; }
+  .rute-prat > .prat { height: min(40rem, calc(100dvh - 7rem)); }
+}
+
+/* The chat's own page: the field stays at the bottom of the screen. */
+.pratside { max-width: 40rem; }
+.pratside .prat { min-height: calc(100dvh - 12rem); }
+.pratside .prat-rull { flex: 1; }
+.pratside .prat-skriv {
+  position: sticky; bottom: 0; background: var(--ark);
+  padding: .75rem 0 calc(.75rem + env(safe-area-inset-bottom));
+}
+.tilbake { margin: 0 0 1rem; }
+.tilbake a { color: var(--blekk); text-decoration: none; }
