@@ -67,6 +67,68 @@ func (v *visitor) sendPoster(key string, fields map[string]string,
 	return res.StatusCode, body
 }
 
+// A poster too large is said in plain words, whichever way the form
+// was sent: by htmx, with the token as a header, the page says it
+// under the form; without script, the guard says it.
+func TestPosterTooBig(t *testing.T) {
+	st := newSite(t)
+	kari := st.visitor("kari")
+	tok := kari.token()
+	send := func(size int, header bool) (int, string) {
+		var b bytes.Buffer
+		mw := multipart.NewWriter(&b)
+		if !header {
+			mw.WriteField("csrf", tok)
+		}
+		mw.WriteField("alt", "Big.")
+		fw, _ := mw.CreateFormFile("file", "big.png")
+		fw.Write(pngOf(4, 4))
+		fw.Write(make([]byte, size))
+		mw.Close()
+		req, _ := http.NewRequest("POST",
+			st.srv.URL+"/poster/match", &b)
+		req.Header.Set("Content-Type", mw.FormDataContentType())
+		if header {
+			req.Header.Set("HX-Request", "true")
+			req.Header.Set("X-CSRF-Token", tok)
+		}
+		res, body := kari.do(req)
+		return res.StatusCode, body
+	}
+	for _, c := range []struct {
+		size   int
+		header bool
+		code   int
+	}{
+		{12 << 20, true, 200},   // past the body's cap
+		{10<<20 + 9, true, 200}, // under it, but the file is over
+		{12 << 20, false, 413},  // no script
+	} {
+		code, body := send(c.size, c.header)
+		said := strings.Contains(body, "bigger than 10 MB")
+		if code != c.code || !said ||
+			strings.Contains(body, "too old") {
+			t.Errorf("%d bytes, header %v: %d\n%.300s", c.size,
+				c.header, code, body)
+		}
+		if l := st.links("match"); len(l) != 0 {
+			t.Fatalf("kept: %+v", l)
+		}
+	}
+	// A wrong token in the header: the guard still says no.
+	var b bytes.Buffer
+	mw := multipart.NewWriter(&b)
+	fw, _ := mw.CreateFormFile("file", "x.png")
+	fw.Write(pngOf(4, 4))
+	mw.Close()
+	req, _ := http.NewRequest("POST", st.srv.URL+"/poster/match", &b)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	req.Header.Set("X-CSRF-Token", "wrong")
+	if res, _ := kari.do(req); res.StatusCode != 403 {
+		t.Errorf("a wrong token: %d", res.StatusCode)
+	}
+}
+
 func (st *site) links(uid string) (l []Link) {
 	st.app.s.Read(func(s State, _ []Entry) { l = s.Events[uid].Links })
 	return l
