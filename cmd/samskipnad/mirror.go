@@ -66,9 +66,10 @@ const prefix = "samskipnad_"
 // Not log entries: work the mirror gives itself, on the group's own
 // queue so it keeps its place in line.
 const (
-	opJob      = "mirror.job"      // a job of the scheduler's
-	opWelcome  = "mirror.welcome"  // invite a linked account
-	opFarewell = "mirror.farewell" // take an unlinked one out
+	opJob      = "mirror.job"        // a job of the scheduler's
+	opWelcome  = "mirror.welcome"    // invite a linked account
+	opFarewell = "mirror.farewell"   // take an unlinked one out
+	opSub      = "mirror.submission" // to a board's queue room
 )
 
 // jobRef is a scheduler's job on a mirror's queue. The sitting is
@@ -90,7 +91,9 @@ type Mirror struct {
 	hsToken             string // the homeserver shows it to us
 	bot                 string // the sender_localpart's user ID
 	store               *Store
-	links               *Links // nil: nobody is linked
+	links               *Links       // nil: nobody is linked
+	subs                *Submissions // nil: no queue rooms
+	files               *Files       // where posters are
 	http                *http.Client
 	now                 func() time.Time
 	backoff             time.Duration // first wait for the homeserver
@@ -107,6 +110,7 @@ type Mirror struct {
 	invited map[string]bool   // room + " " + linked user ID
 	memos   map[string]*memo  // room -> what we have said in it
 	asks    map[string]string // question's event ID -> occurrence
+	posts   map[string]string // queue post's event ID -> submission
 	notOurs map[string]bool   // rooms looked for and not found
 	txns    map[string]bool   // transactions taken
 	txnList []string          // the same, oldest first
@@ -168,6 +172,7 @@ func newMirror(base, server string, s *Store) *Mirror {
 		invited: map[string]bool{},
 		memos:   map[string]*memo{},
 		asks:    map[string]string{},
+		posts:   map[string]string{},
 		notOurs: map[string]bool{},
 		txns:    map[string]bool{},
 		queued:  map[string]bool{},
@@ -315,7 +320,7 @@ func (m *Mirror) groupOf(e Entry) string {
 		case OpGroup:
 			g = v.ID
 		case OpEvent, OpRequest, OpJoin, OpMessage, opWelcome,
-			opFarewell:
+			opFarewell, opSub:
 			g = v.Group
 		case OpRSVP, opJob:
 			g = st.Events[v.Event].Group
@@ -395,6 +400,10 @@ func (m *Mirror) apply(e Entry) error {
 		var v struct{ User, Group string }
 		json.Unmarshal(e.Data, &v)
 		return m.farewellFrom(v.User, v.Group)
+	case opSub:
+		var v struct{ ID string }
+		json.Unmarshal(e.Data, &v)
+		return m.submission(v.ID)
 	case OpRequest:
 		var p PaymentRequest
 		json.Unmarshal(e.Data, &p)
@@ -464,7 +473,12 @@ func (m *Mirror) group(g Group) error {
 	if err := m.inviteLinked(space, owner, people...); err != nil {
 		return err
 	}
-	return m.inviteLinked(chat, owner, people...)
+	if err := m.inviteLinked(chat, owner, people...); err != nil {
+		return err
+	}
+	// Organizers come and go: the queue room follows.
+	_, err = m.queueRoom(g, false)
+	return err
 }
 
 // groupChat is the group's own room for talk, in its Space. Anyone in
@@ -856,10 +870,12 @@ func (m *Mirror) welcomeTo(person, gid string, again bool) error {
 	if m.links == nil || m.links.Of(person).MXID == "" {
 		return nil
 	}
+	var g Group
 	var owner string
 	var events []string
 	m.store.Read(func(st State, _ []Entry) {
-		owner = st.Groups[gid].Organizers[0]
+		g = st.Groups[gid]
+		owner = g.Organizers[0]
 		mine := append([]string{person}, st.Children(person)...)
 		for _, ev := range st.Events {
 			if ev.Group != gid {
@@ -881,7 +897,9 @@ func (m *Mirror) welcomeTo(person, gid string, again bool) error {
 			return err
 		}
 	}
-	return nil
+	// An organizer's account is asked into the board's queue too.
+	_, err := m.queueRoom(g, false)
+	return err
 }
 
 func prefixed(p string, ss []string) []string {
@@ -994,7 +1012,8 @@ func (m *Mirror) farewellFrom(user, gid string) error {
 	var locals []string
 	m.store.Read(func(st State, _ []Entry) {
 		owner = st.Groups[gid].Organizers[0]
-		locals = []string{"g_" + gid, chatAlias(gid)}
+		locals = []string{"g_" + gid, chatAlias(gid),
+			queueAlias(gid)}
 		for _, ev := range st.Events {
 			if ev.Group == gid {
 				locals = append(locals, "e_"+ev.UID)
@@ -1061,6 +1080,10 @@ type memo struct {
 	entries map[int]bool
 	asked   map[string]bool
 	jobs    map[string]bool
+	// In a queue room: each submission's post (its event ID), and
+	// those whose answer was said.
+	posts    map[string]string
+	answered map[string]bool
 }
 
 func (m *Mirror) memo(room string) (*memo, error) {
@@ -1071,7 +1094,8 @@ func (m *Mirror) memo(room string) (*memo, error) {
 		return x, nil
 	}
 	x = &memo{entries: map[int]bool{}, asked: map[string]bool{},
-		jobs: map[string]bool{}}
+		jobs: map[string]bool{}, posts: map[string]string{},
+		answered: map[string]bool{}}
 	filter := url.QueryEscape(`{"types":["m.room.message"]}`)
 	from := ""
 	for range 1000 {
@@ -1081,6 +1105,7 @@ func (m *Mirror) memo(room string) (*memo, error) {
 		}
 		var page struct {
 			Chunk []struct {
+				ID      string         `json:"event_id"`
 				Sender  string         `json:"sender"`
 				Content map[string]any `json:"content"`
 			} `json:"chunk"`
@@ -1103,6 +1128,15 @@ func (m *Mirror) memo(room string) (*memo, error) {
 			}
 			if k, ok := c[matrixNS+".job"].(string); ok {
 				x.jobs[k] = true
+			}
+			id, _ := c[matrixNS+".submission"].(string)
+			_, answer := c[matrixNS+".answer"]
+			switch {
+			case id == "":
+			case answer:
+				x.answered[id] = true
+			default:
+				x.posts[id] = ev.ID
 			}
 		}
 		if len(page.Chunk) == 0 || page.End == "" || page.End == from {
@@ -1341,7 +1375,8 @@ func (m *Mirror) call(method, as, path string, body, out any) error {
 	// A homeserver that says "too many requests" says how long to
 	// wait. Wait that long and try again, for up to about a minute.
 	for try := 0; ; try++ {
-		code, b, err := m.once(method, u, payload)
+		code, b, err := m.once(method, u, "application/json",
+			payload)
 		if err != nil {
 			return err
 		}
@@ -1366,7 +1401,7 @@ func (m *Mirror) call(method, as, path string, body, out any) error {
 	}
 }
 
-func (m *Mirror) once(method, u string, payload []byte) (
+func (m *Mirror) once(method, u, typ string, payload []byte) (
 	int, []byte, error) {
 	var rd io.Reader
 	if payload != nil {
@@ -1377,7 +1412,7 @@ func (m *Mirror) once(method, u string, payload []byte) (
 		return 0, nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+m.token)
-	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Content-Type", typ)
 	res, err := m.http.Do(req)
 	if err != nil {
 		return 0, nil, err

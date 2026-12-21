@@ -207,7 +207,7 @@ func (a *App) decideForm(w W, r R) {
 		http.NotFound(w, r)
 		return
 	}
-	err := a.decide(sub.ID, me.ID, r.FormValue("answer"),
+	err := a.subs.decide(a.s, sub.ID, me.ID, r.FormValue("answer"),
 		r.FormValue("reason"))
 	fail(w, r, "/board/"+gid+"/queue", err)
 }
@@ -216,20 +216,34 @@ func (a *App) decideForm(w W, r R) {
 // never put twice.
 var deciding sync.Mutex
 
-var errAnswer = errors.New("Approve or decline.")
+var (
+	errAnswer       = errors.New("Approve or decline.")
+	errNotOrganizer = errors.New(
+		"Only the board's organizers answer what is sent to it.")
+)
 
-// decide approves or declines a waiting submission, as organizer by.
+// decide approves or declines a waiting submission, as by, who must
+// organize its board: on the web and in Matrix (queueroom.go) alike.
 // Approving puts its event in the log in by's name.
-func (a *App) decide(id, by, answer, reason string) error {
+func (s *Submissions) decide(store *Store, id, by, answer,
+	reason string) error {
 	deciding.Lock()
 	defer deciding.Unlock()
-	sub, ok := a.subs.get(id)
+	sub, ok := s.get(id)
 	if !ok || sub.Status != subWaiting {
 		return errDecided
 	}
+	org := false
+	store.Read(func(st State, _ []Entry) {
+		org = st.organizes(sub.Group, by)
+	})
+	if !org {
+		return errNotOrganizer
+	}
 	switch answer {
 	case "approve":
-		if err := a.s.Append(by, OpEvent, sub.Event); err != nil {
+		err := store.Append(by, OpEvent, sub.Event)
+		if err != nil {
 			return err
 		}
 		sub.Status = subApproved
@@ -243,7 +257,7 @@ func (a *App) decide(id, by, answer, reason string) error {
 		return errAnswer
 	}
 	sub.DecidedBy, sub.DecidedAt = by, time.Now().UTC()
-	return a.subs.put(sub)
+	return s.put(sub)
 }
 
 // ---------- on /you ----------
