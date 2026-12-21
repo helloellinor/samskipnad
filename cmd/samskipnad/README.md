@@ -110,6 +110,14 @@ many it keeps for another name (`sayElsewhere`). The tests are in
   anyone, and `/e/{key}` shows a visitor what, when and where,
   without the names of people coming. A signed-out `/g/{gid}` goes
   to the board. A group without a board shows a visitor nothing.
+- **Posters** (`poster.go`). An organizer puts one picture on an
+  event (`POST /poster/{key}`), always with words for anyone who
+  cannot see it; the log refuses a poster without them. JPEG, PNG
+  or GIF, up to 10 MB and 10000 pixels a side (read from the
+  header, before anything is unpacked). Kept beside the log like a
+  paper; the event holds a JSCalendar Link with `rel: "icon"`,
+  `display: "graphic"`, the words as its `title`, and its `width`
+  and `height`.
 - **Recovery codes** (`recover.go`). On `/you`, "Make codes"
   (`POST /you/recovery-codes`) shows
   eight codes once (`Cache-Control: no-store`); making new ones kills

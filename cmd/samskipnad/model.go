@@ -211,12 +211,22 @@ type Event struct {
 // Link is JSCalendar's Link. Href is "/f/" and the file's sha256, so
 // the same paper has the same name on every server that holds it, and
 // a group that moves takes its files along without renaming them.
+//
+// The poster is a Link too (poster.go): rel "icon" and display
+// "graphic", as RFC 8984 has it for an event's picture. Its Title is
+// the poster said in words, for anyone who cannot see it (JSCalendar
+// calls a link's title its plain-text description). Width and
+// Height are not JSCalendar's: they let a page keep the poster's
+// room before it loads.
 type Link struct {
 	Href        string `json:"href"`
 	Title       string `json:"title"`
 	ContentType string `json:"contentType,omitempty"`
 	Size        int64  `json:"size,omitempty"`
 	Rel         string `json:"rel"`
+	Display     string `json:"display,omitempty"`
+	Width       int    `json:"width,omitempty"`
+	Height      int    `json:"height,omitempty"`
 }
 
 // Question is one line of an event's form. Kind is "text" or "yesno".
@@ -633,6 +643,9 @@ func (st *State) checkEvent(by string, ev Event) error {
 	for _, l := range ev.Links {
 		if !fileHref.MatchString(l.Href) {
 			return fmt.Errorf("%q is not a kept file", l.Href)
+		}
+		if l.Rel == relPoster && strings.TrimSpace(l.Title) == "" {
+			return errNoAlt
 		}
 	}
 	seen := map[string]bool{}

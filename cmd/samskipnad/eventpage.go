@@ -197,7 +197,9 @@ func (a *App) papers(w W, r R) {
 			return errors.New("That file is bigger than 10 MB.")
 		}
 		if gone := r.FormValue("remove"); gone != "" {
-			drop := func(l Link) bool { return l.Href == gone }
+			drop := func(l Link) bool {
+				return l.Href == gone && l.Rel != relPoster
+			}
 			ev.Links = slices.DeleteFunc(ev.Links, drop)
 			return nil
 		}
@@ -217,7 +219,7 @@ func (a *App) papers(w W, r R) {
 			return err
 		}
 		for _, l := range ev.Links {
-			if l.Href == href {
+			if l.Href == href && l.Rel != relPoster {
 				return errors.New("That file is here already.")
 			}
 		}
@@ -229,8 +231,8 @@ func (a *App) papers(w W, r R) {
 				title = strings.TrimSuffix(title, ext)
 			}
 		}
-		ev.Links = append(ev.Links,
-			Link{href, title, kind, size, "enclosure"})
+		ev.Links = append(ev.Links, Link{Href: href, Title: title,
+			ContentType: kind, Size: size, Rel: "enclosure"})
 		return nil
 	})
 }
