@@ -479,10 +479,11 @@ func (a *App) group(w W, r R) {
 		}
 	})
 	if d == nil {
-		http.NotFound(w, r)
+		a.groupElsewhere(w, r, gid)
 		return
 	}
 	d["Feed"] = a.feedLink(r, groupFeed(gid))
+	d["BoardLink"] = a.pk.originOf(r) + "/board/" + gid
 	a.render(w, r, "group", d)
 }
 
@@ -693,6 +694,10 @@ func (a *App) event(w W, r R) {
 func (a *App) eventPage(w W, r R, key string, notes map[string]note) {
 	me, ok := a.me(r)
 	if !ok {
+		// A visitor: an event on a board, or the way in.
+		if r.Method == http.MethodGet && a.visitorEvent(w, r, key) {
+			return
+		}
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	}

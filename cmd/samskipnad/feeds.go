@@ -44,11 +44,16 @@ func (a *App) feedLink(r R, owner string) *calLink {
 	if err != nil {
 		return nil
 	}
-	web := a.pk.originOf(r) + "/ical/" + f + ".ics"
+	return webcalOf(a.pk.originOf(r) + "/ical/" + f + ".ics")
+}
+
+// webcalOf offers a calendar's address both ways.
+func webcalOf(web string) *calLink {
 	_, rest, _ := strings.Cut(web, "://")
 	// html/template lets only http, https and mailto through as
 	// links; this one is made here, from the site's own address and
-	// a secret of [A-Za-z0-9_-], so it is safe to say so.
+	// a secret of [A-Za-z0-9_-] or a group's id, so it is safe to
+	// say so.
 	return &calLink{Web: web, Webcal: template.URL("webcal://" + rest)}
 }
 

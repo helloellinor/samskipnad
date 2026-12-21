@@ -104,6 +104,12 @@ many it keeps for another name (`sayElsewhere`). The tests are in
   ActivityPub's `/ap/g/{gid}`, its outbox and `/ap/events/…`. Public
   events only. Until 2026-12-20 these were registered behind `-dev`
   by mistake, so the live site answered 404.
+- **Public boards** (`board.go`). An organizer opens the board on
+  the group page (`Group.Board`, `POST /g/{gid}/board`). Then
+  `/board/{gid}` shows the public events of the next seven days to
+  anyone, and `/e/{key}` shows a visitor what, when and where,
+  without the names of people coming. A signed-out `/g/{gid}` goes
+  to the board. A group without a board shows a visitor nothing.
 - **Recovery codes** (`recover.go`). On `/you`, "Make codes"
   (`POST /you/recovery-codes`) shows
   eight codes once (`Cache-Control: no-store`); making new ones kills
@@ -686,8 +692,10 @@ The screens: passkeys have only been tested with a software key in
 removed from `/you`, so one on a lost phone stays valid (the phone's
 own lock guards it); a recovery code signs out its cookie only. No QR
 code for the link. English only, with no translation keys. A visitor to an open
-event (Amir and the café) has no screen yet; they only reach it
-through the open calendar. The dock's height is a guess in CSS where
+event (Amir and the café) has a screen only if the group has a
+public board; otherwise they reach it through the open calendar. A
+signed-in stranger on a public event still gets the member page,
+with the names of people coming. The dock's height is a guess in CSS where
 kjernekraft measures it; with three children it can cover the last
 row on a phone. Group settings are not built. Invite links are
 random; an address like `bitraf.no/maallaget` is the next step.

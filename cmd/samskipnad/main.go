@@ -191,6 +191,7 @@ func main() {
 func (a *App) allRoutes(mux *http.ServeMux) {
 	a.routes(mux)
 	a.publicRoutes(mux)
+	a.boardRoutes(mux)
 	a.passkeyRoutes(mux)
 	a.feedRoutes(mux)
 	a.recoverRoutes(mux)
