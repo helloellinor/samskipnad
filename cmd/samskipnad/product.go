@@ -119,6 +119,7 @@ func (a *App) routes(mux *http.ServeMux) {
 	h("GET /you", a.you)
 	h("POST /where/{key...}", a.where)
 	h("POST /papers/{key...}", a.papers)
+	h("POST /poster/{key...}", a.poster)
 	h("POST /ask/{key...}", a.ask)
 	h("POST /reminders/{key...}", a.reminders)
 	h("POST /g/{gid}/reminders", a.groupReminders)
@@ -747,6 +748,9 @@ func (a *App) eventPage(w W, r R, key string, notes map[string]note) {
 			"Place":  placeOf(ev),
 			"Papers": papersOf(ev),
 			"Forms":  formsFor(st, o, dock.C, notes),
+		}
+		if p, ok := posterOf(ev); ok {
+			d["Poster"] = p
 		}
 		if c, ok := chatFor(st, ev.Group, ev.UID, me.ID); ok {
 			c.CSRF = a.ses.Token(r)

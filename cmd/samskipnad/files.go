@@ -90,6 +90,9 @@ type paper struct {
 func papersOf(ev Event) []paper {
 	var out []paper
 	for _, l := range ev.Links {
+		if l.Rel == relPoster {
+			continue // the poster has its own place (poster.go)
+		}
 		out = append(out, paper{l.Href, l.Title,
 			kindWord(l.ContentType), sizeWords(l.Size)})
 	}

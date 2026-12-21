@@ -185,6 +185,9 @@ func (a *App) visitorEvent(w W, r R, key string) bool {
 		if c.Until != "" {
 			d["UntilClock"] = o.End.Format("15:04")
 		}
+		if p, ok := posterOf(ev); ok {
+			d["Poster"] = p
+		}
 	})
 	if d == nil {
 		return false

@@ -48,6 +48,9 @@ func (c *ics) about(ev Event, base string) {
 		c.w("DESCRIPTION:" + esc(ev.Description))
 	}
 	for _, l := range ev.Links {
+		if l.Rel == relPoster {
+			continue
+		}
 		c.w("ATTACH;FMTTYPE=" + l.ContentType + ":" + base + l.Href)
 	}
 	if ev.Status == "cancelled" {
@@ -264,6 +267,9 @@ func apEvent(o Occurrence, base string) map[string]any {
 	}
 	var papers []any
 	for _, l := range ev.Links {
+		if l.Rel == relPoster {
+			continue
+		}
 		papers = append(papers, map[string]any{
 			"type": "Document", "name": l.Title,
 			"mediaType": l.ContentType, "url": base + l.Href})

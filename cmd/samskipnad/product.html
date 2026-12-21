@@ -82,6 +82,11 @@
 .tekstliste .grupperad { flex-wrap: wrap; align-items: baseline;
   gap: 0 var(--rom-2); }
 .tekstliste .pratord { flex-basis: 100%; order: 3; }
+/* A poster is shown whole, as it was made: never cropped, filtered
+   or tinted. Its width and height keep its room while it loads. */
+.poster { margin: 0 0 var(--rom-4); max-width: 36rem; }
+.poster img { display: block; width: 100%; height: auto; }
+#poster textarea { width: 100%; }
 </style>
 </head><body>
 {{template "merke_defs"}}
@@ -444,6 +449,7 @@ room for <input type="number" name="max" class="felt felt-tal" min="1" placehold
 <h1 class="page-title" lang="no">{{.C.Title}}</h1>
 <p class="briefing">{{if .C.Cancelled}}<b>Cancelled.</b> {{end}}<span class="ord">{{.Date}}</span> at <b class="tal">{{.C.Clock}}</b>{{with .C.Until}} until <span class="ord">{{.}}</span> at <b class="tal">{{$.UntilClock}}</b>{{end}}{{with .C.Where}} in <span class="ord" lang="no">{{.}}</span>{{end}}, by <a href="/board/{{.G.ID}}" lang="no">{{.G.Name}}</a>.{{if .Free}} Anyone can come.{{end}}</p>
 </div>
+{{with .Poster}}{{template "poster" .}}{{end}}
 {{with .Desc}}<p class="tavletekst" lang="no">{{.}}</p>{{end}}
 {{with .Place}}{{if .Any}}<div class="content-section">
 <h2 class="section-title">Where</h2>
@@ -464,6 +470,9 @@ room for <input type="number" name="max" class="felt felt-tal" min="1" placehold
 </div>
 </div>
 {{template "foot" .}}{{end}}
+
+{{/* An event's poster, whole: its own shape, its own colours. */}}
+{{define "poster"}}<figure class="poster"><img src="{{.Src}}" alt="{{.Alt}}"{{with .Width}} width="{{.}}"{{end}}{{with .Height}} height="{{.}}"{{end}}></figure>{{end}}
 
 {{define "create"}}{{template "head" .}}
 <div class="heimeoppsett">
@@ -488,6 +497,7 @@ room for <input type="number" name="max" class="felt felt-tal" min="1" placehold
 <h1 class="page-title" lang="no">{{.Title}}</h1>
 <p class="briefing"><span class="ord">{{.Date}}</span> at <b class="tal">{{.Clock}}</b>{{with .Until}} until <span class="ord">{{.}}</span> at <b class="tal">{{$.C.UntilClock}}</b>{{end}}{{with .Where}} in <span class="ord">{{.}}</span>{{end}}, for <a href="/g/{{.Group.ID}}">{{.Group.Name}}</a>. {{$.Summary}}.</p>
 </div>
+{{with $.Poster}}{{template "poster" .}}{{end}}
 {{with .Desc}}<p>{{.}}</p>{{end}}{{end}}
 {{template "err" .}}
 {{with .Place}}{{if .Any}}<div class="content-section">
@@ -519,6 +529,19 @@ room for <input type="number" name="max" class="felt felt-tal" min="1" placehold
 <p><a class="btn" href="/ics/{{.Key}}" download>Add to calendar</a></p>
 </div>
 {{with .Edit}}<div class="heimespalte heimespalte-sida">
+<div class="content-section">
+<h2 class="section-title">Poster</h2>
+<form class="setningsskjema" id="poster" method="post" enctype="multipart/form-data" action="/poster/{{$.Key}}" hx-post="/poster/{{$.Key}}" hx-encoding="multipart/form-data" hx-target="#hending" hx-select="#hending" hx-swap="outerHTML">
+{{template "csrf" $.CSRF}}
+<p class="setning"><input type="file" name="file" class="felt" accept="image/jpeg,image/png,image/gif" aria-label="{{if $.Poster}}A new picture{{else}}Picture{{end}}"{{if not $.Poster}} required{{end}}></p>
+<p class="setning"><label for="poster-alt">What it shows, in words, for people who cannot see it:</label>
+<textarea id="poster-alt" name="alt" class="felt" rows="3" maxlength="1000" required>{{with $.Poster}}{{.Alt}}{{end}}</textarea></p>
+<p class="setning"><button class="btn">{{if $.Poster}}Save{{else}}Add{{end}}</button></p>
+<p class="merknad">JPEG, PNG or GIF, up to 10 MB.</p>
+{{template "fylgja" (index .Notes "poster")}}
+</form>
+{{if $.Poster}}<form method="post" action="/poster/{{$.Key}}" hx-post="/poster/{{$.Key}}" hx-target="#hending" hx-select="#hending" hx-swap="outerHTML">{{template "csrf" $.CSRF}}<input type="hidden" name="remove" value="1"><button class="btn">Take the poster off</button></form>{{end}}
+</div>
 <div class="content-section">
 <h2 class="section-title">Place</h2>
 <form class="setningsskjema" id="stad" method="post" action="/where/{{$.Key}}" hx-post="/where/{{$.Key}}" hx-target="#hending" hx-select="#hending" hx-swap="outerHTML">
