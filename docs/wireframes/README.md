@@ -17,7 +17,7 @@ Only the PNGs are kept; the SVGs are made again from the Go.
 4. `4-round-two`: after the first pick (Week B, Event A, Chat B):
    You A+C and Board B+C merged, and the group page drawn again.
 5. `5-board-views`: the board keeps both views, the list (B+C) and
-   the big posters (A), with a switch between them.
+   the grid of posters in their own sizes (C), with a switch.
 
 The same measures hold on every screen: one edge inset of 16 px,
 controls 44 px tall with 8 px corners, cards 20 px corners with a

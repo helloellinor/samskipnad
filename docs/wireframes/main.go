@@ -30,7 +30,7 @@ func main() {
 		{"4-round-two", "Round two: the merges, and the group again",
 			[]alt{youAC, boardBC, groupD, groupE, groupF}},
 		{"5-board-views", "The board, both views",
-			[]alt{boardList, boardBig}},
+			[]alt{boardList, boardGrid}},
 	}
 	if err := os.MkdirAll(*out, 0o755); err != nil {
 		log.Fatal(err)

@@ -1,7 +1,7 @@
 package main
 
-// Sheet 5: the board keeps both views, the agenda (B+C) and the big
-// posters (A), with a switch between them.
+// Sheet 5: the board keeps both views, the agenda (B+C) and the grid
+// of posters in their own sizes (C), with a switch between them.
 
 // boardHead is the board's top with the view switch and the days.
 func boardHead(p *phone, on int) {
@@ -27,21 +27,33 @@ var boardList = alt{
 	},
 }
 
-var boardBig = alt{
-	head: "Board · A, posters",
+// tile is one poster in the grid, its own height, the words under.
+func (p *phone) tile(x, y, w, h float64, when, what, where string) {
+	p.poster(x, y, w, h)
+	p.y = y + h + 10
+	p.wallText(x, when, what, where)
+}
+
+var boardGrid = alt{
+	head: "Board · C, posters",
 	name: "The switch on Posters",
 	notes: []string{
-		"Posters is A: each poster the full width, whole.",
-		"The day heading and the words sit under each.",
+		"Posters is C: two a row, each in its own shape.",
+		"Tall and wide posters keep their sizes; nothing is cut.",
 		"The phone remembers which view was last used.",
 	},
 	draw: func(p *phone) {
 		boardHead(p, 1)
-		p.dayHead("Thursday 24 December")
-		p.poster(m, p.y, pw-2*m, 300)
-		p.gap(300 + 12)
-		p.wallText(m, "18:00", "Language café",
-			"Public library, 2nd floor")
+		p.gap(16)
+		cw := (pw - 2*m - 12) / 2
+		x2 := m + cw + 12
+		y := p.y
+		p.tile(m, y, cw, 230, "Thu 18:00", "Language café",
+			"Library")
+		p.tile(x2, y, cw, 120, "Sat 14:00", "Reading circle",
+			"Café Hjørnet")
+		p.tile(x2, p.y+20, cw, 140, "Thu 18:00", "Language café",
+			"Library")
 		p.foot([]string{"primary"}, "Add the board to my calendar")
 	},
 }
