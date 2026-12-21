@@ -69,6 +69,16 @@ func (g *Guard) ServeHTTP(w W, r R) {
 		g.next.ServeHTTP(w, r)
 		return
 	}
+	// A file too large, from a form sent without script (no token
+	// header): its token is in a body the guard will not read whole,
+	// so say what is wrong here. Nothing is changed by saying it.
+	// Pages with htmx send the header, and the handler says it on
+	// the page itself.
+	if r.Header.Get(tokenHeader) == "" && hasFile(r) &&
+		r.ContentLength > maxUpload {
+		http.Error(w, fileTooBig, http.StatusRequestEntityTooLarge)
+		return
+	}
 	if why := g.refuse(w, r); why != "" {
 		log.Printf("refused %s %s: %s", r.Method, r.URL.Path, why)
 		http.Error(w, tooOld, http.StatusForbidden)
@@ -84,11 +94,10 @@ func (g *Guard) refuse(w W, r R) string {
 	}
 	sent := r.Header.Get(tokenHeader)
 	if sent == "" {
-		ct, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
-		if ct == "multipart/form-data" {
+		if hasFile(r) {
 			// A paper: read here with the handler's own limits
 			// (eventpage.go); the handler then finds it read.
-			r.Body = http.MaxBytesReader(w, r.Body, maxPaper+1<<20)
+			r.Body = http.MaxBytesReader(w, r.Body, maxUpload)
 			r.ParseMultipartForm(1 << 20)
 		}
 		sent = r.PostFormValue(tokenField)
@@ -98,6 +107,19 @@ func (g *Guard) refuse(w W, r R) string {
 		return "no token, or the wrong one"
 	}
 	return ""
+}
+
+// maxUpload is the largest body a form with a file may send: the file
+// (a paper or a poster, 10 MB) and the form around it.
+const maxUpload = maxPaper + 1<<20
+
+const fileTooBig = "That file is bigger than 10 MB. " +
+	"Go back and choose a smaller one."
+
+// hasFile: the request is a form that may carry a file.
+func hasFile(r R) bool {
+	ct, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	return ct == "multipart/form-data"
 }
 
 // sameSite is the browser's word that a request came from this site.

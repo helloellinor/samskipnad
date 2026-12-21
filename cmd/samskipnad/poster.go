@@ -93,7 +93,7 @@ func posterOf(ev Event) (poster, bool) {
 }
 
 func (a *App) poster(w W, r R) {
-	r.Body = http.MaxBytesReader(w, r.Body, maxPoster+1<<20)
+	r.Body = http.MaxBytesReader(w, r.Body, maxUpload)
 	a.change(w, r, "poster", func(ev *Event) error {
 		err := r.ParseMultipartForm(1 << 20)
 		if err != nil && !errors.Is(err, http.ErrNotMultipart) {

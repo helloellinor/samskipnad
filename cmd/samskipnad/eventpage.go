@@ -190,7 +190,7 @@ func (a *App) where(w W, r R) {
 }
 
 func (a *App) papers(w W, r R) {
-	r.Body = http.MaxBytesReader(w, r.Body, maxPaper+1<<20)
+	r.Body = http.MaxBytesReader(w, r.Body, maxUpload)
 	a.change(w, r, "papir", func(ev *Event) error {
 		err := r.ParseMultipartForm(1 << 20)
 		if err != nil && !errors.Is(err, http.ErrNotMultipart) {
