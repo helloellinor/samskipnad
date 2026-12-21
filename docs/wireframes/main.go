@@ -27,6 +27,8 @@ func main() {
 			[]alt{youA, youB, youC, groupA, groupB, groupC}},
 		{"3-board-chat", "The board, and the chat",
 			[]alt{boardA, boardB, boardC, chatA, chatB}},
+		{"4-round-two", "Round two: the merges, and the group again",
+			[]alt{youAC, boardBC, groupD, groupE, groupF}},
 	}
 	if err := os.MkdirAll(*out, 0o755); err != nil {
 		log.Fatal(err)

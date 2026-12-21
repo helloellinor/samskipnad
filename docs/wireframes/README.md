@@ -14,6 +14,8 @@ Only the PNGs are kept; the SVGs are made again from the Go.
 1. `1-week-event`: the week and an event, with the answer controls.
 2. `2-you-group`: your page with its forms, and a group you run.
 3. `3-board-chat`: the public board, and the chat.
+4. `4-round-two`: after the first pick (Week B, Event A, Chat B):
+   You A+C and Board B+C merged, and the group page drawn again.
 
 The same measures hold on every screen: one edge inset of 16 px,
 controls 44 px tall with 8 px corners, cards 20 px corners with a
