@@ -81,6 +81,10 @@ type Group struct {
 	Invite          string `json:"invite,omitempty"`
 	// Reminders are what an event without its own has.
 	Reminders *Reminders `json:"reminders,omitempty"`
+	// Board: the group's public events are on a board anyone may
+	// open, signed in or not (board.go). Its organizers turn it on.
+	// Private events stay off it either way.
+	Board bool `json:"board,omitempty"`
 }
 
 // Reminders says when Samskipnad writes to people about an event

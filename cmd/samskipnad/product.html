@@ -391,6 +391,16 @@ room for <input type="number" name="max" class="felt felt-tal" min="1" placehold
 <h2 class="section-title">Reminders</h2>
 {{template "paaminning" .}}
 </div>{{end}}
+{{if or .Organizer .G.Board}}<div class="content-section" id="tavle">
+<h2 class="section-title">Public board</h2>
+<div class="notat">
+{{if .G.Board}}<p class="merknad opplysing">Anyone with the link sees the group's public events, signed in or not. Private events and the names of people coming stay hidden.</p>
+<p><a href="/board/{{.G.ID}}">{{.BoardLink}}</a></p>
+{{else}}<p class="merknad opplysing">Off. Turned on, the group's public events are on a page anyone can open, signed in or not. Private events and the names of people coming stay hidden.</p>{{end}}
+</div>
+{{if .Organizer}}<form method="post" action="/g/{{.G.ID}}/board">{{template "csrf" .CSRF}}
+{{if .G.Board}}<button class="btn">Close the board</button>{{else}}<input type="hidden" name="board" value="on"><button class="btn">Open the board</button>{{end}}</form>{{end}}
+</div>{{end}}
 <div class="content-section">
 <h2 class="section-title">People</h2>
 {{with .People}}{{template "folk" .}}{{else}}<p class="no-data">Nobody yet. Send the link.</p>{{end}}
@@ -398,6 +408,61 @@ room for <input type="number" name="max" class="felt felt-tal" min="1" placehold
 </div>
 </div>
 {{template "dokk" .Dock}}
+{{template "foot" .}}{{end}}
+
+{{/* A group's public board (board.go): its public events for the
+     week, day by day, for anyone. */}}
+{{define "board"}}{{template "head" .}}
+<div class="heimeoppsett tavle">
+<div class="heimespalte">
+<div class="heimehovud">
+<h1 class="page-title" lang="no">{{.G.Name}}</h1>
+<p class="briefing">{{with .G.Description}}<span lang="no">{{.}}</span> {{end}}What's on, the next seven days.{{if .Member}} <a href="/g/{{.G.ID}}">Your group page</a>.{{end}}</p>
+</div>
+{{range .Days}}<section class="content-section tavledag">
+<h2 class="section-title">{{if .Today}}Today{{else}}{{.Name}}{{end}} <span class="tavledato">{{.Date}}</span></h2>
+<ul class="gruppeliste">{{range .Cards}}{{template "tavlekort" .}}{{end}}</ul>
+</section>{{else}}<p class="no-data">Nothing public in the next seven days.</p>{{end}}
+{{with .Cal}}<div class="content-section">
+<h2 class="section-title">Calendar</h2>
+<p class="merknad opplysing">Every public event, in your phone's calendar.</p>
+{{template "kalenderlenkje" .}}
+</div>{{end}}
+</div>
+</div>
+{{template "foot" .}}{{end}}
+
+{{define "tavlekort"}}<li class="grupperad tavlekort"><span class="gruppenamn"><a href="/e/{{.Key}}" lang="no">{{.Title}}</a>{{if .Cancelled}} <b>cancelled</b>{{end}}</span>
+<span class="gruppetal"><b class="tal">{{.Clock}}</b>{{with .Until}} until {{.}}{{end}}{{with .Where}} · <span lang="no">{{.}}</span>{{end}}</span></li>{{end}}
+
+{{/* One event on a board, for a visitor: what, when, where, the
+     papers. No names of people coming. */}}
+{{define "visitor"}}{{template "head" .}}
+<div class="heimeoppsett">
+<div class="heimespalte">
+<div class="heimehovud">
+<h1 class="page-title" lang="no">{{.C.Title}}</h1>
+<p class="briefing">{{if .C.Cancelled}}<b>Cancelled.</b> {{end}}<span class="ord">{{.Date}}</span> at <b class="tal">{{.C.Clock}}</b>{{with .C.Until}} until <span class="ord">{{.}}</span> at <b class="tal">{{$.UntilClock}}</b>{{end}}{{with .C.Where}} in <span class="ord" lang="no">{{.}}</span>{{end}}, by <a href="/board/{{.G.ID}}" lang="no">{{.G.Name}}</a>.{{if .Free}} Anyone can come.{{end}}</p>
+</div>
+{{with .Desc}}<p class="tavletekst" lang="no">{{.}}</p>{{end}}
+{{with .Place}}{{if .Any}}<div class="content-section">
+<h2 class="section-title">Where</h2>
+<div class="notat stad">
+{{with .Name}}<p class="stadnamn" lang="no">{{.}}</p>{{end}}
+{{with .Address}}<p class="merknad">{{.}}</p>{{end}}
+{{if .Pin}}<p><code class="koordinatar">{{.Lat}}, {{.Lon}}</code></p>
+<p class="stadlenker"><a class="btn" href="{{.OSM}}" target="_blank" rel="noopener">OpenStreetMap</a> <a class="btn" href="{{.Geo}}">Map app</a></p>{{end}}
+</div>
+</div>{{end}}{{end}}
+{{with .Papers}}<div class="content-section">
+<h2 class="section-title">Papers</h2>
+<ul class="gruppeliste">{{range .}}
+<li class="grupperad"><span class="gruppenamn"><a href="{{.Href}}" target="_blank">{{.Title}}</a></span> <span class="gruppetal">{{.Kind}}, {{.Size}}</span></li>{{end}}
+</ul>
+</div>{{end}}
+<p><a class="btn" href="/ics/{{.Key}}" download>Add to calendar</a> <a class="btn" href="/board/{{.G.ID}}">The whole board</a></p>
+</div>
+</div>
 {{template "foot" .}}{{end}}
 
 {{define "create"}}{{template "head" .}}
