@@ -39,10 +39,11 @@ type App struct {
 	pk    *Passkeys
 	sec   *Secrets // calendar links, recovery codes (secrets.go)
 	files *Files
-	dev   bool    // the developer shortcuts (-dev)
-	links *Links  // members' own Matrix accounts
-	mx    *Mirror // nil: no homeserver, so nothing to link to
-	sms   *SMS    // nil: no texts (sms.go)
+	dev   bool         // the developer shortcuts (-dev)
+	links *Links       // members' own Matrix accounts
+	mx    *Mirror      // nil: no homeserver, so nothing to link to
+	sms   *SMS         // nil: no texts (sms.go)
+	subs  *Submissions // events sent to boards (submit.go)
 
 	sched *Schedule // nil: neither Matrix nor texts
 	clock *devClock // moved only with -dev
@@ -330,7 +331,8 @@ func (a *App) you(w W, r R) {
 		"Title": me.Name, "Kids": kids, "Tab": "you",
 		"Feed":  a.feedLink(r, personFeed(me.ID)),
 		"Codes": a.sec.CodesLeft(me.ID),
-		"Back":  r.FormValue("back") != "", "Err": r.FormValue("err")}
+		"Back":  r.FormValue("back") != "", "Err": r.FormValue("err"),
+		"Sent": a.sentBy(me.ID), "JustSent": r.FormValue("sent") != ""}
 	if t := a.smsForms(me, kids); t != nil {
 		d["Texts"] = t
 	}
@@ -485,6 +487,9 @@ func (a *App) group(w W, r R) {
 	}
 	d["Feed"] = a.feedLink(r, groupFeed(gid))
 	d["BoardLink"] = a.pk.originOf(r) + "/board/" + gid
+	d["Waiting"] = len(a.subs.list(func(s Submission) bool {
+		return s.Group == gid && s.Status == subWaiting
+	}))
 	a.render(w, r, "group", d)
 }
 

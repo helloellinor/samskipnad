@@ -72,6 +72,17 @@ main:has(.board) { max-width: none; }
 }
 .wall-text .wall-title { font-size: 1.35rem; margin: var(--rom-1) 0; }
 
+/* Sending an event: fields the width of the column. */
+.sendeskjema input[type="text"], .sendeskjema textarea {
+  width: 100%;
+}
+.sendeskjema .form-row { display: flex; flex-wrap: wrap;
+  gap: 0 var(--rom-4); }
+/* The queue: a poster at a column's width, then the words. */
+.innsending .poster { max-width: 18rem; }
+.innsending form { display: inline-block; margin: 0 var(--rom-2)
+  var(--rom-2) 0; }
+
 @media (max-width: 40rem) {
   .wall {
     display: block;
