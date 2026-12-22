@@ -7,34 +7,6 @@
    Buttons, tabs, fields and headings are the house's (kjernekraft);
    here only how tiles sit, the answer switch, and the chat. */
 
-/* ---- the light on buttons ----
-   Two of the house's tokens (00-token.css), lit evenly. The house's
-   highlight is an oval at 34% of the width: a blotch left of the
-   middle, larger the wider the button. A capsule is a lying cylinder
-   and catches light in a line, so here the light runs the whole
-   length, strongest just under the top edge. The ends turn away over
-   a fixed length, so a short and a long button have the same ends.
-
-   The shadows are --ned, always dark. With --blekk, as the house has
-   them, they turn pale in the dark theme and glow under the button. */
-:root {
-  --glim-kapsel:
-    linear-gradient(to right,
-      color-mix(in srgb, var(--ned) 9%, transparent),
-      transparent .8rem, transparent calc(100% - .8rem),
-      color-mix(in srgb, var(--ned) 9%, transparent)),
-    linear-gradient(to bottom,
-      color-mix(in srgb, var(--glans) 50%, transparent),
-      color-mix(in srgb, var(--glans) 22%, transparent) 30%,
-      transparent 58%,
-      color-mix(in srgb, var(--ned) 9%, transparent));
-  --knappedjup:
-    inset 0 1px 0 var(--glans),
-    inset 0 -1px 0 color-mix(in srgb, var(--ned) 10%, transparent),
-    0 1px 1px color-mix(in srgb, var(--ned) 14%, transparent),
-    0 3px 6px -2px color-mix(in srgb, var(--ned) 24%, transparent);
-}
-
 main:has(.ruter) { max-width: 90rem; }
 
 .ruter {
