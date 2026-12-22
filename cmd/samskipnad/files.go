@@ -142,6 +142,14 @@ func (a *App) serveFile(w W, r R) {
 				}
 			}
 		}
+		if found || me.ID == "" {
+			return
+		}
+		// A poster sent to a board (submit.go), for whoever sent
+		// it and the board's organizers.
+		link, found = a.subs.fileFor(href, func(s Submission) bool {
+			return s.By == me.ID || st.organizes(s.Group, me.ID)
+		})
 	})
 	if !found {
 		http.NotFound(w, r)

@@ -111,17 +111,6 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	if *hs != "" {
-		m, err := NewMirror(*hs, *reg, *server, s)
-		if err != nil {
-			log.Fatal(err)
-		}
-		m.links = links
-		m.now = clock.Now
-		mirror = m
-		s.Listen(m.Send)
-		log.Printf("mirroring to %s as an application service", *hs)
-	}
 	log.Printf("listening on http://%s", *addr)
 	keyPath, pkPath, secPath := "", "", ""
 	if *path != "" {
@@ -153,6 +142,35 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	// Events sent to a board wait beside the log, never in it.
+	subsPath := ""
+	if *path != "" {
+		subsPath = *path + submissionsJournal
+	}
+	subs, err := newSubmissions(subsPath)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if *hs != "" {
+		m, err := NewMirror(*hs, *reg, *server, s)
+		if err != nil {
+			log.Fatal(err)
+		}
+		m.links = links
+		m.now = clock.Now
+		m.subs, m.files = subs, files
+		mirror = m
+		s.Listen(m.Send)
+		// Each board's queue room (queueroom.go): what waits, and
+		// what was answered, behind the log's own entries.
+		for _, sub := range subs.list(func(Submission) bool {
+			return true
+		}) {
+			m.submitted(sub)
+		}
+		subs.Listen(m.submitted)
+		log.Printf("mirroring to %s as an application service", *hs)
+	}
 	if *backupDir != "" {
 		go backupDaily(s, *path, *backupDir)
 	}
@@ -160,7 +178,7 @@ func main() {
 	styleRoutes(mux, *style)
 	app := &App{s: s, ses: ses, pk: pk, sec: sec, files: files,
 		dev: *dev, links: links, mx: mirror, sms: texts,
-		clock: clock}
+		clock: clock, subs: subs}
 	// The question, nudges and reminders (schedule.go).
 	if mirror != nil || texts != nil {
 		app.sched = newSchedule(s, mirror, texts)
@@ -192,6 +210,7 @@ func (a *App) allRoutes(mux *http.ServeMux) {
 	a.routes(mux)
 	a.publicRoutes(mux)
 	a.boardRoutes(mux)
+	a.submitRoutes(mux)
 	a.passkeyRoutes(mux)
 	a.feedRoutes(mux)
 	a.recoverRoutes(mux)

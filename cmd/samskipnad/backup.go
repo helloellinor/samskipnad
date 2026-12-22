@@ -32,7 +32,7 @@ const keepDays = 14
 
 // beside are the files kept next to the log, by their ending.
 var beside = []string{".key", ".passkeys.json", ".secrets.json",
-	".matrix.json", smsJournal}
+	".matrix.json", smsJournal, submissionsJournal}
 
 var dayDir = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 

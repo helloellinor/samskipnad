@@ -136,6 +136,30 @@ many it keeps for another name (`sayElsewhere`). The tests are in
   since a calendar has no cookie), ActivityPub `image` with the
   words as `name`, and `og:image` with `og:image:alt` on the board
   and on a visitor's event page.
+- **Submissions** (`submit.go`, `submitpage.go`). Anyone signed in
+  who has a passkey can send an event, with a poster if they like,
+  to an open board (`/board/{gid}/submit`). It waits in
+  `<log>.submissions.jsonl`, beside the log and never in it, so
+  nothing unapproved reaches the mirror, the feeds or ActivityPub.
+  Three may wait per person. The board's organizers answer on
+  `/board/{gid}/queue`: approve puts the event in the log in the
+  approver's name (an event needs an organizer); decline takes a
+  reason if they like. The sender sees each one and how it stands
+  under "Events you sent" on `/you`. A waiting poster is served
+  only to its sender and the board's organizers.
+- **The queue in Matrix** (`queueroom.go`). Each board with
+  submissions gets a private room, `#samskipnad_g_<group>_queue`,
+  outside the group's Space. Only the organizers' own linked
+  accounts are asked in; when organizers change, the bot (which
+  holds power there) asks the new ones in and takes former ones out.
+  Each submission is posted once by the bot: an `m.image` of the
+  poster (uploaded to the homeserver's media store) with the event
+  in words as its caption, or the words alone. A ✓ or ✅ reaction
+  approves, ❌ declines; a reply starting "approve" or "decline"
+  does the same, and words after "decline" are the reason. The
+  answer goes through the same `decide` as the web queue (only an
+  organizer, only once), and however it was answered, the bot says
+  so under the post. Tried against a real Zendrite on 2026-12-21.
 - **Recovery codes** (`recover.go`). On `/you`, "Make codes"
   (`POST /you/recovery-codes`) shows
   eight codes once (`Cache-Control: no-store`); making new ones kills

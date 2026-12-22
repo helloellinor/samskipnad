@@ -95,6 +95,9 @@
 .tekstliste .grupperad { flex-wrap: wrap; align-items: baseline;
   gap: 0 var(--rom-2); }
 .tekstliste .pratord { flex-basis: 100%; order: 3; }
+/* A sent event: the title, then when, where to and how it stands. */
+.grupperad.sendt { flex-direction: column; align-items: flex-start;
+  gap: var(--rom-1); }
 /* (The board's own rules are in board.css.) */
 /* A poster is shown whole, as it was made: never cropped, filtered
    or tinted. Its width and height keep its room while it loads. */
@@ -404,7 +407,8 @@ room for <input type="number" name="max" class="felt felt-tal" min="1" placehold
 </div>{{end}}
 {{if or .Organizer .G.Board}}<div class="content-section" id="tavle">
 <h2 class="section-title">Public board</h2>
-{{if .G.Board}}<p><a href="/board/{{.G.ID}}">{{.BoardLink}}</a></p>{{end}}
+{{if .G.Board}}<p><a href="/board/{{.G.ID}}">{{.BoardLink}}</a></p>
+{{if .Organizer}}<p><a class="btn{{if .Waiting}}-primary{{end}}" href="/board/{{.G.ID}}/queue">{{if .Waiting}}{{.Waiting}} waiting for an answer{{else}}Sent events{{end}}</a></p>{{end}}{{end}}
 {{if .Organizer}}<form method="post" action="/g/{{.G.ID}}/board">{{template "csrf" .CSRF}}
 {{if .G.Board}}<button class="btn">Close the board</button>{{else}}<input type="hidden" name="board" value="on"><button class="btn">Open the board</button>{{end}}</form>{{end}}
 </div>{{end}}
@@ -424,6 +428,7 @@ room for <input type="number" name="max" class="felt felt-tal" min="1" placehold
 <div class="heimehovud">
 <h1 class="page-title" lang="no">{{.G.Name}}</h1>
 <p class="briefing">{{with .G.Description}}<span lang="no">{{.}}</span> {{end}}What's on, the next seven days.{{if .Member}} <a href="/g/{{.G.ID}}">Your group page</a>.{{end}}</p>
+<p><a class="btn" href="/board/{{.G.ID}}/submit">Send an event</a></p>
 </div>
 {{with .Days}}<div class="wall">{{range .}}
 <section class="wall-day">
@@ -483,6 +488,74 @@ room for <input type="number" name="max" class="felt felt-tal" min="1" placehold
 
 {{/* An event's poster, whole: its own shape, its own colours. */}}
 {{define "poster"}}<figure class="poster"><img src="{{.Src}}" alt="{{.Alt}}"{{with .Srcset}} srcset="{{.}}" sizes="(max-width: 40rem) 100vw, 36rem"{{end}}{{with .Width}} width="{{.}}"{{end}}{{with .Height}} height="{{.}}"{{end}}></figure>{{end}}
+
+{{/* Sending an event to a board (submit.go). A plain form: it
+     carries a file, and comes back whole when something is wrong. */}}
+{{define "submit"}}{{template "head" .}}
+{{with .F}}<div class="heimeoppsett">
+<div class="heimespalte">
+<div class="heimehovud">
+<h1 class="page-title">Send an event</h1>
+<p class="briefing">To the board of <a href="/board/{{.G.ID}}" lang="no">{{.G.Name}}</a>.</p>
+</div>
+{{if not .SignedIn}}<p class="merknad opplysing">Sign in first.</p>
+{{else if not .CanSend}}<p class="merknad opplysing">Make a passkey first, on <a href="/you">your page</a>.</p>
+{{else}}<form class="sendeskjema" method="post" enctype="multipart/form-data" action="/board/{{.G.ID}}/submit">
+{{template "csrf" .CSRF}}
+{{with .Err}}<p class="svar gale" role="alert">{{.}}</p>{{end}}
+<div class="form-group"><label for="s-title">What</label>
+<input id="s-title" type="text" name="title" required maxlength="200" value="{{.Title}}"></div>
+<div class="form-row">
+<div class="form-group"><label for="s-date">Day</label>
+<input id="s-date" type="date" name="date" required value="{{.Date}}"></div>
+<div class="form-group"><label for="s-time">Starts</label>
+<input id="s-time" type="time" name="time" required value="{{.Time}}"></div>
+<div class="form-group"><label for="s-len">Lasts</label>
+<select id="s-len" name="minutes">{{range .Lengths}}<option value="{{.N}}"{{if eq .N $.F.Minutes}} selected{{end}}>{{.Name}}</option>{{end}}</select></div>
+</div>
+<div class="form-group"><label for="s-where">Where</label>
+<input id="s-where" type="text" name="location" maxlength="200" placeholder="The library, 2nd floor" value="{{.Where}}"></div>
+<div class="form-group"><label for="s-desc">About it</label>
+<textarea id="s-desc" name="description" rows="5" maxlength="6000">{{.Desc}}</textarea></div>
+<div class="form-group"><label for="s-file">Poster</label>
+<input id="s-file" type="file" name="file" accept="image/jpeg,image/png,image/gif"></div>
+<div class="form-group"><label for="s-alt">What the poster shows</label>
+<textarea id="s-alt" name="alt" rows="3" maxlength="1000">{{.Alt}}</textarea></div>
+<p><button class="btn-primary">Send to the organizers</button></p>
+</form>{{end}}
+</div>
+</div>{{end}}
+{{template "foot" .}}{{end}}
+
+{{/* A board's queue, for its organizers: what was sent, oldest
+     first, each with Approve and Decline. */}}
+{{define "queue"}}{{template "head" .}}
+<div class="heimeoppsett">
+<div class="heimespalte">
+<div class="heimehovud">
+<h1 class="page-title">Sent to the board</h1>
+<p class="briefing"><b class="tal">{{len .Waiting}}</b> waiting for an answer, for <a href="/board/{{.G.ID}}" lang="no">{{.G.Name}}</a>. Approved, an event goes on the board in your name.</p>
+</div>
+{{template "err" .}}
+{{range .Waiting}}<section class="content-section innsending">
+{{with .Poster}}{{template "poster" .}}{{end}}
+<h2 class="section-title" lang="no">{{.S.Event.Title}}</h2>
+<p><b>{{.When}}</b>{{with .S.Event.Location}}, <span lang="no">{{.}}</span>{{end}}. Sent by <span lang="no">{{.Who}}</span>.</p>
+{{with .S.Event.Description}}<p class="tavletekst" lang="no">{{.}}</p>{{end}}
+<form method="post" action="/board/{{$.G.ID}}/queue/{{.S.ID}}">{{template "csrf" $.CSRF}}<input type="hidden" name="answer" value="approve"><button class="btn-primary">Approve</button></form>
+<form class="setningsskjema" method="post" action="/board/{{$.G.ID}}/queue/{{.S.ID}}">{{template "csrf" $.CSRF}}<input type="hidden" name="answer" value="decline">
+<p class="setning"><input type="text" name="reason" class="felt" maxlength="500" placeholder="why, if you like" aria-label="Why it is declined, for the sender"> <button class="btn">Decline</button></p></form>
+</section>{{else}}<p class="no-data">Nothing waiting.</p>{{end}}
+{{with .Done}}<div class="content-section">
+<h2 class="section-title">Answered</h2>
+<ul class="gruppeliste">{{range .}}
+<li class="grupperad sendt"><span class="gruppenamn">{{if eq .S.Status "approved"}}<a href="/e/{{.S.Event.UID}}" lang="no">{{.S.Event.Title}}</a>{{else}}<span lang="no">{{.S.Event.Title}}</span>{{end}}</span>
+<span class="gruppetal">{{.Words}} Answered by {{.By}}.</span></li>{{end}}
+</ul>
+</div>{{end}}
+</div>
+</div>
+{{template "foot" .}}{{end}}
 
 {{define "create"}}{{template "head" .}}
 <div class="heimeoppsett">
@@ -831,6 +904,14 @@ and{{end}}
 <h2 class="section-title">Your calendar</h2>
 {{template "kalenderlenkje" .}}
 <form method="post" action="/you/ical">{{template "csrf" $.CSRF}}<button class="btn">New link</button></form>
+</div>{{end}}
+{{if .Sent}}<div class="content-section" id="submissions">
+<h2 class="section-title">Events you sent</h2>
+{{if .JustSent}}<p class="merknad opplysing" role="status">Sent. It shows once an organizer approves it.</p>{{end}}
+<ul class="gruppeliste">{{range .Sent}}
+<li class="grupperad sendt"><span class="gruppenamn">{{if .Key}}<a href="/e/{{.Key}}" lang="no">{{.Title}}</a>{{else}}<span lang="no">{{.Title}}</span>{{end}}</span>
+<span class="gruppetal">{{.When}}, to <a href="/board/{{.BoardID}}" lang="no">{{.Board}}</a>. <b>{{.Words}}</b></span></li>{{end}}
+</ul>
 </div>{{end}}
 {{with .Kids}}<div class="content-section">
 <h2 class="section-title">Children you answer for</h2>

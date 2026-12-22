@@ -28,6 +28,8 @@ package main
 //     sitting the question was about. Names after it pick children:
 //     "yes Emil". A longer reply is chat.
 //   - A reaction to the question, 👍 👎 or 🤔, is the same answer.
+//   - In a board's queue room, a ✓ on a submission's post or a reply
+//     "approve" or "decline" answers it (queueroom.go).
 //
 // These paths are for the homeserver on the same machine. On heim the
 // public /_matrix goes to Zendrite, never here.
@@ -171,6 +173,12 @@ func (m *Mirror) take(ev mxEvent) error {
 	}
 	if dm := m.links.Of(person).DM; dm != "" && dm == ev.RoomID {
 		return m.takeDM(ev, person)
+	}
+	if gid, ok, err := m.queueAt(ev.RoomID); err != nil || ok {
+		if err != nil {
+			return err
+		}
+		return m.takeQueue(ev, person, gid)
 	}
 	gid, uid, ok, err := m.placeOf(ev.RoomID)
 	if err != nil || !ok {
@@ -567,8 +575,11 @@ func (m *Mirror) lookFor(room string) (string, bool, error) {
 		for uid := range st.Events {
 			locals = append(locals, "e_"+uid)
 		}
-		for gid := range st.Groups {
+		for gid, g := range st.Groups {
 			locals = append(locals, chatAlias(gid))
+			if g.Board {
+				locals = append(locals, queueAlias(gid))
+			}
 		}
 	})
 	for _, local := range locals {

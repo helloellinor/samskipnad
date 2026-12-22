@@ -37,6 +37,14 @@
     }
   }
 
+  // htmx sends the token as a header too, so the guard finds it
+  // without reading a form's body: a file that is too large then
+  // reaches the page that says so, and not "too old".
+  document.addEventListener("htmx:configRequest", (e) => {
+    const t = meta()?.content;
+    if (t) e.detail.headers["X-CSRF-Token"] = t;
+  });
+
   async function post(path, body) {
     const res = await fetch(path, { method: "POST",
       headers: { "Content-Type": "application/json",
