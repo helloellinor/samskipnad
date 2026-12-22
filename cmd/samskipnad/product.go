@@ -12,7 +12,7 @@ package main
 //	/svar/{key}     the Answer tile for one event (a fragment)
 //	/groups         your groups; /g/{gid} is one of them
 //	/g/{gid}/run    running it, for its organizers (rungroup.go)
-//	/create         a new event; its title is the page's heading
+//	/create         a new event: a title, and a sentence under it
 //	/e/{key}        one event, with who's coming in tabs
 //	/dokk/{key}     the dock, for a visitor who may answer
 //	/answer         an answer; replies with what it was sent from
@@ -68,7 +68,7 @@ type choice struct {
 // a camp, a tournament weekend, a trip.
 const untilEnd = -1
 
-// The choices in the new-event form.
+// The choices inside the new-event sentence.
 var (
 	lengths = []choice{{30, "for 30 minutes"}, {45, "for 45 minutes"},
 		{60, "for an hour"}, {90, "for an hour and a half"},
