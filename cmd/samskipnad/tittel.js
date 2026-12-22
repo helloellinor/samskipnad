@@ -32,6 +32,9 @@
   document.addEventListener("input", (e) => field(e) && fit(field(e)));
   document.addEventListener("htmx:afterSettle", all);
   addEventListener("resize", all);
-  document.fonts.ready.then(all);
+  // The wide title font may come after the first measure, and breaks
+  // the lines elsewhere.
+  addEventListener("load", all);
+  document.fonts.addEventListener("loadingdone", all);
   all();
 })();
