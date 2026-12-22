@@ -3,9 +3,9 @@
      rows that carry the clock mark. They stand in tiles on one grid
      (ruter.css, docs/wireframes/LAYOUT.md), and .rute-fot is a
      screen's main button or two: the foot on a phone, under the head
-     when it is wide. A new event is a sentence (.setningsskjema), as
-     a new class is in kjernekraft. Lists on an event are tabs
-     (.faner), and so is a choice between a few things.
+     when it is wide. A form is labels over fields (.form-group).
+     Lists on an event are tabs (.faner), and so is a choice between
+     a few things.
 
      HTMX the kjernekraft way:
      - Only the header boosts whole pages (hx-target="main"). The rest
@@ -82,8 +82,6 @@
 /* The cross that takes something off sits at the end of its row. */
 .grupperad .takav { margin-left: auto; }
 .takav .btn-danger { padding: 0 .6rem; line-height: 1.6; }
-.janei label { margin-right: var(--rom-2); white-space: nowrap; }
-.setningsskjema input[name^="q-"] { min-width: min(16rem, 100%); }
 /* A lone button under a note (a new calendar link, new codes). */
 .content-section > form:not([class]) { margin-top: var(--rom-2); }
 .pratord { flex: 1; overflow-wrap: anywhere; }
@@ -894,15 +892,17 @@
 
 {{/* One person's form: a sentence a line, yes and no as two
      buttons, words as a field. */}}
-{{define "svarskjema"}}{{with .F}}<form class="setningsskjema" id="{{.ID}}" method="post" action="/reply/{{$.Key}}" hx-post="/reply/{{$.Key}}" hx-target="#hending" hx-select="#hending" hx-swap="outerHTML">
+{{define "svarskjema"}}{{with .F}}<form class="svarskjema" id="{{.ID}}" method="post" action="/reply/{{$.Key}}" hx-post="/reply/{{$.Key}}" hx-target="#hending" hx-select="#hending" hx-swap="outerHTML">
 {{template "csrf" $.CSRF}}
 <input type="hidden" name="for" value="{{.Who.ID}}">
-{{if $.Many}}<p class="setning"><b>{{if .Self}}You{{else}}{{.Who.Name}}{{end}}</b></p>{{end}}
-{{range .Lines}}<p class="setning">{{.Q.Text}}
-{{if eq .Q.Kind "yesno"}}<span class="janei"><label><input type="radio" name="q-{{.Q.ID}}" value="yes"{{if eq .Value "yes"}} checked{{end}}> Yes</label>
-<label><input type="radio" name="q-{{.Q.ID}}" value="no"{{if eq .Value "no"}} checked{{end}}> No</label></span>
-{{else}}<input type="text" name="q-{{.Q.ID}}" class="felt" aria-label="{{.Q.Text}}" value="{{.Value}}">{{end}}</p>{{end}}
-<p class="setning"><button class="btn-primary">Send</button></p>
+{{$id := .ID}}{{if $.Many}}<p class="stadnamn" lang="no">{{if .Self}}You{{else}}{{.Who.Name}}{{end}}</p>{{end}}
+{{range .Lines}}<div class="form-group">
+{{if eq .Q.Kind "yesno"}}<span class="detail-label" id="{{$id}}-{{.Q.ID}}" lang="no">{{.Q.Text}}</span>
+<div class="faner brytar" role="radiogroup" aria-labelledby="{{$id}}-{{.Q.ID}}"><label class="fane"><input type="radio" name="q-{{.Q.ID}}" value="yes"{{if eq .Value "yes"}} checked{{end}}>Yes</label><label class="fane"><input type="radio" name="q-{{.Q.ID}}" value="no"{{if eq .Value "no"}} checked{{end}}>No</label></div>
+{{else}}<label for="{{$id}}-{{.Q.ID}}" lang="no">{{.Q.Text}}</label>
+<input id="{{$id}}-{{.Q.ID}}" type="text" name="q-{{.Q.ID}}" lang="no" value="{{.Value}}">{{end}}
+</div>{{end}}
+<p class="knappar"><button class="btn">Send</button></p>
 {{template "fylgja" .Note}}
 </form>{{end}}{{end}}
 

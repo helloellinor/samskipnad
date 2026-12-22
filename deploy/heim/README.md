@@ -114,6 +114,17 @@ it would change.
 If `install.sh` says it wrote the registration, restart Zendrite too
 (`=sk-zendrite`, see Restart): it reads the file only at start.
 
+## Test leftovers in Matrix
+
+An event taken out of the log by hand is still a room in Matrix, and
+a message there stays too. In `heimtenar`, with the event's uid:
+
+    bash oppsett/rydd-matrix.sh room ev1797692215452400176
+    bash oppsett/rydd-matrix.sh message cafe '$the-message-id'
+
+It refuses a room whose event is still in the log, and one where
+anyone but Samskipnad's own accounts has joined.
+
 ## Texts (SMS): switching on
 
 Not on yet. Members with an ordinary phone get texts through a spare

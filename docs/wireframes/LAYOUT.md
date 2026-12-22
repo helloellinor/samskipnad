@@ -34,6 +34,9 @@ get smaller.
   wireframes' square corners were only drawing.
 - No heading over a field for the same thing: the page's title is the
   field, and a lone field in a tile has the tile's name for a label.
+- Every form is labels over fields, and a yes or no is a switch. Only
+  the way in (starting a group signed out, joining by a link, a
+  recovery code) is still a sentence.
 - A list of people is two columns of names; more than eight fold into
   a row of faces and one line that opens the list in the tile.
 - No copy that explains. A tile shows state (a link, a number, what

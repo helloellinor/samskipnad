@@ -213,6 +213,10 @@ label.fane { position: relative; }
 }
 .rute .form-group > select { width: 100%; }
 .form-group > .brytar { width: 100%; }
+/* An event's form, one for each you answer for: the name over its
+   questions, and the next one well clear of it. */
+.svarskjema > .stadnamn { margin-bottom: .75rem; }
+.svarskjema + .svarskjema { margin-top: 2rem; }
 /* A day and a clock beside each other; the end's own pair shows only
    when "until" is the length. */
 .tidrad {
