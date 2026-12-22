@@ -646,7 +646,7 @@ func TestReminderForms(t *testing.T) {
 	if !strings.Contains(page, `id="paaminning"`) ||
 		!strings.Contains(page,
 			`<option value="P3D" selected>3 days before`) ||
-		!strings.Contains(page, "The group's, until") {
+		strings.Contains(page, "Use the group's") {
 		i := strings.Index(page, `id="paaminning"`)
 		t.Fatalf("no reminders on the match's page:\n%s",
 			page[max(i, 0):min(len(page), max(i, 0)+1500)])
@@ -663,6 +663,10 @@ func TestReminderForms(t *testing.T) {
 		[]string{"P7D", "P1D"}) ||
 		!slices.Equal(ev.Accepted, []string{"PT1H"}) {
 		t.Fatalf("the match's own: %+v", ev)
+	}
+	if _, page := kari.get("/e/match"); !strings.Contains(page,
+		"Use the group's") {
+		t.Error("no way back to the group's reminders")
 	}
 	post(kari, "/reminders/match", url.Values{"nudge1": {"P9D"},
 		"remind": {""}})

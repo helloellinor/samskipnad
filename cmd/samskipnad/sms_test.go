@@ -689,7 +689,8 @@ func TestTextPages(t *testing.T) {
 		t.Fatalf("saving: %d", res.StatusCode)
 	}
 	_, page = ola.get("/you")
-	if !strings.Contains(page, "A text went to &#43;47 912 34 567") {
+	if !strings.Contains(page,
+		"Waiting for JA from &#43;47 912 34 567") {
 		t.Error("no word of the text that went")
 	}
 	res, _ = ola.post("/you/sms", url.Values{"csrf": {ola.token()},

@@ -25,8 +25,13 @@ get smaller.
 
 - A tile is invisible: no panel, no border, no inset. The sheets draw
   tiles grey to show where they sit; on the page only the gaps group
-  things. Controls are 2.75rem (44 px) tall with a .5rem corner.
-- Its name sits top left, in the reading font, dim, normal case.
+  things.
+- Everything inside a tile is the house's own (kjernekraft): the
+  name is a `.section-title`, buttons are `.btn`, an answer switch is
+  `.faner` with `.fane` buttons, fields are the house fields. The
+  wireframes' square corners were only drawing.
+- No copy that explains. A tile shows state (a link, a number, what
+  went wrong), never what a thing is for.
 - Columns, not rows. A grid row is as tall as its tallest tile, and a
   short tile beside a tall one leaves a hole, so the tiles live in up
   to three column boxes (`.spalte-a`, `-b`, `-c`) that each run at
