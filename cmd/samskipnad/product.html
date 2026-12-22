@@ -726,13 +726,13 @@ and remind{{else}}Remind{{end}} those coming
      typing. Sending brings the whole section back, form emptied. */}}
 {{define "prat"}}<div class="prat" id="prat">
 <h2 class="section-title">Chat</h2>
-<div class="prat-rull">{{template "pratliste" .}}</div>
+<div class="prat-skjerm"><div class="prat-rull" tabindex="0" role="region" aria-label="Messages">{{template "pratliste" .}}</div></div>
 {{if .CanSay}}<form class="prat-skriv" method="post" action="/chat?e={{.E}}&amp;g={{.G}}" hx-post="/chat?e={{.E}}&amp;g={{.G}}" hx-target="#prat" hx-select="#prat" hx-swap="outerHTML">
 {{template "csrf" .CSRF}}
 <input type="text" name="body" required maxlength="4000" autocomplete="off" placeholder="Message" aria-label="Message">
 <button class="btn">Send</button>
 </form>
-{{template "fylgja" .Note}}{{end}}
+{{if .Note.Msg}}{{template "fylgja" .Note}}{{end}}{{end}}
 </div>{{end}}
 
 {{/* Lines in runs: one name and face over a person's lines that

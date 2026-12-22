@@ -62,6 +62,11 @@ get smaller.
 
 ## Chat
 
+- The chat is the one tile with a body, because it is the one thing
+  that scrolls by itself. It is a screen, built like the house's
+  clock: a raised casing, a sunken glass the lines slide under, the
+  field in the casing below. Nothing else on a page gets a casing.
+
 - Below 48rem the Chat tile is one row (last line, how many new) that
   opens the chat's own page (Chat B).
 - From 48rem the tile is the whole chat: runs of lines, newest at the
