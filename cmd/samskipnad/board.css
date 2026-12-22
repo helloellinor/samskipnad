@@ -3,11 +3,12 @@
    posters carry all of it, whole, as they were made: never cropped,
    filtered or tinted (their rules are in ruter.css). */
 
-/* kjernekraft's teal, coral and the like turn to ink. */
+/* kjernekraft's teal, coral and the like turn to ink. All of them to
+   ink one can read: a refusal and "Not coming" are written in these. */
 :root {
   --merke: var(--blekk);
   --merke-lys: var(--blekk-lys);
-  --aatvaring: var(--haarlina);
+  --aatvaring: var(--blekk);
 }
 .merknad, .merknad.opplysing { --merknadsfarge: var(--haarlina); }
 

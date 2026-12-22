@@ -108,9 +108,11 @@ Event A (`/e/{key}`)
 
     390:  head / who / place / papers / form / chat / organizer…
           / answer
-    768:  a: head, place, papers, form, organizer…
+    768:  a: head, place, papers, form
           b: answer, who, then c: chat, below b
-    1280: a | b | c side by side
+          under them, for an organizer:
+          d: poster, place, papers | e: questions, reminders, answers
+    1280: a | b, then d | e under them, and c: chat beside it all
 
 Group (`/g/{gid}`: D's week and E's board)
 

@@ -1433,7 +1433,7 @@ func (a *App) answer(w W, r R) {
 	// with what went wrong under the switch.
 	var bad note
 	if err != nil {
-		bad = note{sentence(err.Error()), true}
+		bad = note{Msg: sentence(err.Error()), Bad: true}
 	}
 	switch r.FormValue("page") {
 	case "event":
