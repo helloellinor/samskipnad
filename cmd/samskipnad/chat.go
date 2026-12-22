@@ -211,7 +211,7 @@ func (a *App) chatSay(w W, r R) {
 		return
 	}
 	if err != nil {
-		d.Note = note{sentence(err.Error()), true}
+		d.Note = note{Msg: sentence(err.Error()), Bad: true}
 	}
 	d.CSRF = a.ses.Token(r)
 	fragment(w, "prat", d)

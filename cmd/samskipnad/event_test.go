@@ -218,9 +218,22 @@ func TestEventPage(t *testing.T) {
 	if !strings.Contains(body, "geo:59.9139,10.7522") {
 		t.Error("no map-app link after the pin")
 	}
-	body = form("kari", "/where/camp", url.Values{"pin": {"somewhere"}})
+	// A refused form keeps what was typed; the event keeps its place.
+	body = form("kari", "/where/camp", url.Values{
+		"location": {"The barn"}, "address": {"Farm road 2"},
+		"pin": {"somewhere"}})
 	if !strings.Contains(body, "No coordinates in that.") {
 		t.Error("a bad pin said nothing")
+	}
+	for _, typed := range []string{"The barn", "Farm road 2",
+		"somewhere"} {
+		if !strings.Contains(body, `value="`+typed+`"`) {
+			t.Errorf("%q is gone from the form", typed)
+		}
+	}
+	if _, again := do("kari", "GET", "/e/camp", "", nil); strings.
+		Contains(again, "The barn") {
+		t.Error("a refused place was kept")
 	}
 
 	// Ola fills in the form for Emil. "During" waits for the day.

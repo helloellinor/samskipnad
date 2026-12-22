@@ -419,8 +419,15 @@ func (s *Store) Append(by, op string, v any) error {
 		now = s.now
 	}
 	s.mu.Lock()
+	// One more than the last, not the count: a line taken out of the
+	// log leaves a gap, and a number is never used twice (the Matrix
+	// copy knows each message by it).
+	seq := 1
+	if n := len(s.log); n > 0 {
+		seq = s.log[n-1].Seq + 1
+	}
 	e := Entry{
-		Seq:  len(s.log) + 1,
+		Seq:  seq,
 		At:   now().UTC(),
 		By:   by,
 		Op:   op,

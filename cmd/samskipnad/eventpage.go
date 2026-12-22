@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -28,10 +29,21 @@ import (
 	"time"
 )
 
-// note is what a form says after it was sent.
+// note is what a form says after it was sent. A refused form comes
+// back with what was typed in it.
 type note struct {
-	Msg string
-	Bad bool
+	Msg   string
+	Bad   bool
+	Typed url.Values // only when Bad
+}
+
+// typed is a field of a form: what was typed if the form was refused,
+// else what the event has.
+func (n note) typed(field, now string) string {
+	if n.Bad && n.Typed.Has(field) {
+		return n.Typed.Get(field)
+	}
+	return now
 }
 
 // ---------- what the page shows ----------
@@ -80,6 +92,7 @@ func formsFor(st State, o Occurrence, c weekCard,
 // editData is the organizer's side of the page.
 type editData struct {
 	Where, Address, Pin string
+	Alt                 string // the poster's words
 	Questions           []Question
 	Papers              []paper
 	Notes               map[string]note
@@ -92,6 +105,12 @@ func editFor(ev Event, notes map[string]note) editData {
 	if p := placeOf(ev); p.Pin {
 		e.Pin = p.Lat + ", " + p.Lon
 	}
+	place := notes["stad"]
+	e.Where = place.typed("location", e.Where)
+	e.Address = place.typed("address", e.Address)
+	e.Pin = place.typed("pin", e.Pin)
+	p, _ := posterOf(ev)
+	e.Alt = notes["poster"].typed("alt", p.Alt)
 	return e
 }
 
@@ -163,7 +182,7 @@ func (a *App) answerForm(w W, r R, key, form string, err error,
 	}
 	n := note{Msg: done}
 	if err != nil {
-		n = note{sentence(err.Error()), true}
+		n = note{sentence(err.Error()), true, r.Form}
 	}
 	a.eventPage(w, r, key, map[string]note{form: n})
 }

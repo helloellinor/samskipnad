@@ -49,10 +49,11 @@ main:has(.ruter) { max-width: 90rem; }
 
 /* The head's own: the title, and the briefing under it. A name of
    several lines needs room for a g over an i. */
-.ruter .page-title { line-height: 1.14; }
+.ruter .page-title, .heimehovud .page-title { line-height: 1.24; }
 .ruter .briefing, .svarnaar { text-wrap: pretty; }
 .rute-hovud > .page-title { margin-bottom: 0; }
-.rute-hovud > .briefing { margin: 1rem 0 0; }
+.rute-hovud > .briefing { margin: .75rem 0 0; }
+.rute-hovud > .poster { margin: 1.25rem 0 1rem; }
 .rute-hovud > .knappar { margin-top: 1rem; }
 /* A title with a button at the far end of its line. */
 .hovudrad {
@@ -93,6 +94,13 @@ main:has(.ruter) { max-width: 90rem; }
   /* A group: the chat first in its column, the board under it. */
   .ruter-gruppe > .spalte-c { grid-row: 2; }
   .ruter-gruppe > .spalte-b { grid-row: 3; }
+  /* An event: the organizer's tiles in two columns under the rest,
+     the spare height still below the chat. */
+  .ruter-hending:has(> .spalte-d) {
+    grid-template-rows: auto 1fr auto;
+  }
+  .spalte-d { grid-column: 1; grid-row: 3; }
+  .spalte-e { grid-column: 2; grid-row: 3; }
   /* You, on a server without texts: the rest moves up a column. */
   .ruter-du:not(:has(> .spalte-a)) > .spalte-b { grid-column: 1; }
   .ruter-du:not(:has(> .spalte-a)) > .spalte-c {
@@ -126,6 +134,11 @@ main:has(.ruter) { max-width: 90rem; }
   /* The chat stands beside the head too, the whole way down. */
   .ruter-gruppe:has(> .spalte-c) > .spalte-h { grid-column: span 2; }
   .ruter-gruppe > .spalte-c { grid-row: 1 / span 2; }
+  .ruter-hending:has(> .spalte-d) { grid-template-rows: auto auto; }
+  .ruter-hending > .spalte-d, .ruter-hending > .spalte-e {
+    grid-row: 2;
+  }
+  .ruter-hending:has(> .spalte-d) > .spalte-c { grid-row: 1 / span 2; }
 }
 
 /* ---- buttons and the switch ----
@@ -172,7 +185,42 @@ label.fane { position: relative; }
 .rute .form-group > select { width: 100%; }
 .form-group > .brytar { width: 100%; }
 /* A status line takes room when it has something to say. */
-.rute > .fylgja, .form-group > .fylgja { min-height: 0; }
+.rute > .fylgja, .rute > form > .fylgja, .form-group > .fylgja {
+  min-height: 0;
+}
+.rute > form > .fylgja { margin: .5rem 0 0; }
+.rute > form > .fylgja:empty { margin: 0; }
+/* The buttons under the fields, as far down as a field from a field;
+   and a list of what is there, clear of the fields under it. */
+.rute .form-group + .knappar { margin-top: 0; }
+.rute > .gruppeliste + form { margin-top: 1.25rem; }
+/* A file to choose: the house's button, then the file's name. */
+.form-group > input[type="file"] {
+  width: 100%; padding: 0 0 .25rem; border: 0;
+  background: none; box-shadow: none;
+  font: inherit; font-size: .95rem; color: var(--blekk-lys);
+}
+input[type="file"]::file-selector-button {
+  margin: 0 .75rem 0 0;
+  padding: var(--knapp-loddrett) var(--knapp-vassrett);
+  font: 500 .95rem var(--skrift); line-height: var(--knapp-linehogd);
+  color: var(--blekk);
+  border: 1px solid var(--kant); border-radius: var(--rund-knapp);
+  background:
+    var(--glim-kapsel),
+    linear-gradient(to bottom,
+      var(--flate) 0%,
+      color-mix(in srgb, var(--blekk) 7%, var(--flate)) 100%);
+  box-shadow: var(--knappedjup);
+}
+/* A row that can be taken off: its name over what it is, and the
+   cross at the end of the line. */
+.grupperad:has(> .takav) {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center; column-gap: .75rem;
+}
+.grupperad > .takav { grid-column: 2; grid-row: 1 / span 2; margin: 0; }
+.grupperad:has(> .takav) > .gruppetal { grid-column: 1; }
 .rute > form + .merknad { margin-top: 1rem; }
 .kopirad {
   display: grid; grid-template-columns: minmax(0, 1fr) auto;

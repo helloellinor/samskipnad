@@ -703,11 +703,11 @@ question. Dates are written the Norwegian way (`16.1.`, 24-hour
 clock, Oslo time); every word sent is in `texts.go`, ready for
 English, bokmål and Nynorsk.
 
-**The organizer's say.** On the event's page, and as three fields
-under Run the group: "Ask those who have not answered
-again [3 days before] and [the day before], and remind those coming
-[3 hours before]." The group's is for every event without its own.
-In the log, on the event or the group:
+**The organizer's say.** The same three lists on the event's page
+and under Run the group: ask again [3 days before], and again [the
+day before], and remind those coming [3 hours before]. The group's
+is for every event without its own. In the log, on the event or the
+group:
 
     "reminders": {"needs-action": ["P3D", "P1D"], "accepted": ["PT3H"]}
 
