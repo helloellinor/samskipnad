@@ -14,8 +14,8 @@ func TestCreateInOldGroup(t *testing.T) {
 	st := newSite(t)
 	kari := st.visitor("kari")
 	if _, page := kari.get("/create?g=g12"); !strings.Contains(page,
-		`<option value="invite" selected>`) {
-		t.Error("the sentence does not start at Everyone is asked")
+		`name="join" value="invite" checked`) {
+		t.Error("the form does not start at Everyone is asked")
 	}
 	for i, join := range []string{"", "nonsense"} {
 		title := []string{"Extra training", "Cup final"}[i]

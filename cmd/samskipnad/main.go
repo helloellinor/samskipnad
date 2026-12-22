@@ -356,7 +356,7 @@ func back(w W, r R, err error) {
 }
 
 func eventFromForm(r R) (Event, error) {
-	title := strings.TrimSpace(r.FormValue("title"))
+	title := oneLine(r.FormValue("title"))
 	if title == "" {
 		return Event{}, fmt.Errorf("an event needs a title")
 	}

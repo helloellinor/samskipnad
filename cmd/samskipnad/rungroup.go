@@ -47,20 +47,19 @@ func (a *App) runGroup(w W, r R) {
 		http.NotFound(w, r)
 		return
 	}
-	a.runPage(w, r, g.Name, runForm{G: g, Mode: defaultMode(g),
+	a.runPage(w, r, runForm{G: g, Mode: defaultMode(g),
 		Remind: groupRemindForm(g), Err: r.FormValue("err")})
 }
 
-// runPage draws the page. name is the group's as saved, whatever is
-// typed in the field.
-func (a *App) runPage(w W, r R, name string, f runForm) {
+// runPage draws the page. Its title is the group's name, as a field.
+func (a *App) runPage(w W, r R, f runForm) {
 	if f.G.Invite != "" {
 		f.Invite = baseURL(r) + "/join/" + f.G.Invite
 	}
 	f.Feed = a.feedLink(r, groupFeed(f.G.ID))
 	a.render(w, r, "rungroup", map[string]any{
 		"Title": "Run the group", "Tab": "groups", "F": f,
-		"Name": name, "Modes": modes})
+		"Modes": modes})
 }
 
 func (a *App) saveGroup(w W, r R) {
@@ -72,7 +71,7 @@ func (a *App) saveGroup(w W, r R) {
 	g := old
 	g.Organizers = slices.Clone(g.Organizers)
 	g.Members = slices.Clone(g.Members)
-	g.Name = strings.TrimSpace(r.FormValue("name"))
+	g.Name = oneLine(r.FormValue("name"))
 	g.Description = strings.TrimSpace(r.FormValue("description"))
 	g.Board = r.FormValue("board") == "on"
 	mode := r.FormValue("mode")
@@ -97,7 +96,7 @@ func (a *App) saveGroup(w W, r R) {
 	if err != nil {
 		f := runForm{G: g, Mode: mode, Remind: groupRemindForm(g),
 			Err: sentence(err.Error())}
-		a.runPage(w, r, old.Name, f)
+		a.runPage(w, r, f)
 		return
 	}
 	http.Redirect(w, r, "/g/"+g.ID, http.StatusSeeOther)

@@ -194,14 +194,12 @@ var (
 // is not.
 func draft(gid, title, date, clock string, minutes int, place,
 	desc string, now time.Time) (Event, error) {
-	title, place = strings.TrimSpace(title), strings.TrimSpace(place)
+	title, place = oneLine(title), strings.TrimSpace(place)
 	desc = strings.TrimSpace(desc)
-	switch {
-	case title == "":
-		return Event{}, errNoTitle
-	case len([]rune(title)) > maxTitle:
-		return Event{}, errLongTitle
-	case len([]rune(desc)) > maxDesc:
+	if err := goodTitle(title); err != nil {
+		return Event{}, err
+	}
+	if len([]rune(desc)) > maxDesc {
 		return Event{}, errLongDesc
 	}
 	if !slices.ContainsFunc(lengths, func(c choice) bool {

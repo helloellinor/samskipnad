@@ -32,6 +32,10 @@ get smaller.
   name is a `.section-title`, buttons are `.btn`, an answer switch is
   `.faner` with `.fane` buttons, fields are the house fields. The
   wireframes' square corners were only drawing.
+- No heading over a field for the same thing: the page's title is the
+  field, and a lone field in a tile has the tile's name for a label.
+- A list of people is two columns of names; more than eight fold into
+  a row of faces and one line that opens the list in the tile.
 - No copy that explains. A tile shows state (a link, a number, what
   went wrong), never what a thing is for.
 - Columns, not rows. A grid row is as tall as its tallest tile, and a
@@ -122,11 +126,18 @@ Group (`/g/{gid}`: D's week and E's board)
           c: chat, then b: board, run, calendar, below c
     1280: h over a | b, and c: chat beside the head too
 
-Run the group (F, `/g/{gid}/run`)
+New event (`/create`; its title is the heading)
 
-    390:  head / about / taking part / invite / board / reminders
-          / calendar / save
-    768:  h: head, save, then a: about, calendar
+    390:  head / when / where / group / taking part / create
+    768:  h: head, create, then a: when
+          b: where, group, then c: taking part, below b
+    1280: h, then a | b | c side by side
+
+Run the group (F, `/g/{gid}/run`; its name is the heading)
+
+    390:  head / what it is / taking part / invite / board
+          / reminders / calendar / save
+    768:  h: head, save, then a: what it is, calendar
           b: taking part, reminders, then c: invite, board, below b
     1280: h, then a | b | c side by side
 

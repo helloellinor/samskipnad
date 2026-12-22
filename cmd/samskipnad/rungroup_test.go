@@ -40,7 +40,7 @@ func TestRunGroup(t *testing.T) {
 	kari, ola := st.visitor("kari"), st.visitor("ola")
 	_, page := kari.get("/g/g12/run")
 	for _, want := range []string{
-		`value="Example IL, boys and girls 12"`,
+		`>Example IL, boys and girls 12</textarea></h1>`,
 		`name="mode" value="invite" checked`,
 		`name="board" value="off" checked`,
 		`<option value="P3D" selected>3 days before`,

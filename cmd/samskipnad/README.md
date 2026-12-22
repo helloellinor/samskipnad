@@ -202,23 +202,22 @@ The screens are tiles in one, two or three columns (`ruter.css`);
 - Picking a row fills the Answer tile (`GET /svar/{key}`): a switch
   for you and one for each child. On a phone the tile is a sheet
   along the bottom, shut until a row is picked.
-- `/create`: a new event as one sentence, as kjernekraft makes a
-  class: "[Training] on [date]
-  at [18:00] for [an hour] in [the hall], [once]. [Everyone is
-  asked], room for [any] people. Create". Picking "until" as the
-  length shows "[last day] at [time]" (CSS `:has()`), for a camp or
-  a tournament weekend.
+- `/create`: a new event. Its title is the page's heading, grey "New
+  event" until you write over it; when, where and how people take
+  part are tiles of fields. Picking "until" as the length shows the
+  last day and its time (CSS `:has()`), for a camp or a tournament
+  weekend.
 - `/e/{key}`: one event: your answers, who's coming as kjernekraft's
   tabs (`.faner`), where (name, address, the coordinates to copy,
   OpenStreetMap and the phone's own map app through `geo:`), the
   papers, a form for you and each child, and the chat. "Add to
   calendar" gives the event alone as `.ics`. Whoever runs the group
-  changes place, papers and form in tiles under these and reads the
-  answers there (`eventpage.go`). A visitor who may answer gets
+  writes over the title where it stands, changes place, papers and
+  form in tiles under these and reads the answers there
+  (`eventpage.go`). A visitor who may answer gets
   kjernekraft's dock instead (`/dokk/{key}`).
 - `/groups` and `/g/{gid}`: your groups; one group: what's coming
-  up, the chat, the next posters, the people (`.folk-liste`), the
-  calendar link. `?chat` is the chat alone, for a phone.
+  up, the chat, the next posters, the people, the calendar link. `?chat` is the chat alone, for a phone.
 - `/g/{gid}/run` (`rungroup.go`), for whoever runs the group: name
   and description, how people take part, the invite, the public
   board, the reminders. One form with one Save, one `group.put` in
@@ -234,6 +233,16 @@ The screens are tiles in one, two or three columns (`ruter.css`);
   your calendar link, passkeys, recovery codes, the children you
   answer for, signing out
 
+A heading never stands over a field for the same thing: the title is
+the field (`tittelfelt`, `tittel.js`), after the name in Gehør's
+greeting. It is a dotted line under a title; Enter is done, Escape
+puts back what was there. An event's saves when you leave it, and its
+Matrix room is renamed. In a tile, the tile's heading is the label.
+
+People are names in two columns. More than eight fold into a row of
+faces and "Ada, Aurora, Eline and 45 more", which opens the whole
+list there (`folk.go`, `folk.js`).
+
 A group's colour is the wing down the left edge of its rows, as a
 kind of class has in kjernekraft (`.slag-*`). Rows are kjernekraft's
 `.timerad` with its clock mark (dagmerke). `merkeform.go` is a copy
@@ -245,8 +254,8 @@ since `hx-target` is inherited. A row on your week asks for the
 Answer tile (`hx-get="/svar/{key}"`). An answer comes back as the
 tile with an `HX-Trigger` header saying `svar`, and every region that
 says something about answers listens for `svar from:body` and fetches
-itself again. A new event that fails comes back as the sentence with
-the reason under it; one that works moves you to the group with `HX-Location`. No
+itself again. A new event that fails comes back as the form with the
+reason under the title; one that works moves you to the group with `HX-Location`. No
 `<script>` in the templates. Names people typed carry `lang="no"`,
 so the titles hyphenate long words the way kjernekraft's do.
 

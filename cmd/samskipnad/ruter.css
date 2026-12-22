@@ -53,8 +53,33 @@ main:has(.ruter) { max-width: 90rem; }
 .ruter .briefing, .svarnaar { text-wrap: pretty; }
 .rute-hovud > .page-title { margin-bottom: 0; }
 .rute-hovud > .briefing { margin: .75rem 0 0; }
+.rute-hovud > .briefing + p { margin-top: .75rem; }
 .rute-hovud > .poster { margin: 1.25rem 0 1rem; }
 .rute-hovud > .knappar { margin-top: 1rem; }
+.rute-hovud > form > .page-title { margin: 0; }
+.rute-hovud > form > .fylgja { min-height: 0; margin-top: .5rem; }
+/* A title you write in (tittel.js), after the name in Gehør's
+   greeting: the same letters as any title, on a dotted line that
+   turns solid under the hand. The box is as wide as the words. */
+.page-title:has(> .tittelfelt) { hyphens: none; text-wrap: wrap; }
+.tittelfelt {
+  display: block; field-sizing: content;
+  width: auto; min-width: 3ch; max-width: 100%;
+  margin: 0; padding: 0 0 .06em; resize: none; overflow: hidden;
+  font: inherit; font-stretch: inherit; letter-spacing: inherit;
+  color: inherit; background: none; box-shadow: none;
+  overflow-wrap: break-word;
+  border: 0; border-bottom: 2px dotted var(--blekk-svakt);
+  border-radius: 0;
+}
+.tittelfelt:hover, .tittelfelt:focus {
+  background: none; box-shadow: none; outline: none;
+  border-bottom: 2px solid currentColor;
+}
+.tittelfelt::placeholder { color: var(--blekk-svakt); opacity: 1; }
+@supports not (field-sizing: content) {
+  .tittelfelt { width: 100%; }
+}
 /* A title with a button at the far end of its line. */
 .hovudrad {
   display: flex; align-items: center; justify-content: space-between;
@@ -182,8 +207,21 @@ label.fane { position: relative; }
    The house's .form-group, a label over its field; the last one has
    no air under it. A link to hand on is a field with Copy after it. */
 .rute .form-group:last-child { margin-bottom: 0; }
+/* A field alone in its tile has the tile's heading for a label. */
+.rute > input, .rute > textarea, .rute > select {
+  display: block; width: 100%;
+}
 .rute .form-group > select { width: 100%; }
 .form-group > .brytar { width: 100%; }
+/* A day and a clock beside each other; the end's own pair shows only
+   when "until" is the length. */
+.tidrad {
+  display: grid; gap: 0 .75rem;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+}
+.rute .tidrad > .form-group { margin-bottom: var(--rom-4); }
+.tidrad-til { display: none; }
+.rute:has(option[value="-1"]:checked) .tidrad-til { display: grid; }
 /* A status line takes room when it has something to say. */
 .rute > .fylgja, .rute > form > .fylgja, .form-group > .fylgja {
   min-height: 0;
@@ -244,6 +282,36 @@ input[type="file"]::file-selector-button {
 .lenkjerad .gruppenamn { flex: none; }
 .lenkjerad .gruppetal { text-align: right; }
 
+/* ---- people ----
+   Names in two columns, read downwards. More than eight fold into a
+   row of faces, the chat's, and a line that opens the list under it
+   (folk.go). */
+.folkeliste {
+  list-style: none; margin: 0; padding: 0;
+  columns: 2 8.5rem; column-gap: 1rem;
+}
+.folkeliste > li {
+  break-inside: avoid; padding: .2rem 0; line-height: 1.35;
+  overflow-wrap: break-word;
+}
+.folkeliste .gruppetal { display: inline-block; }
+.folkefald > summary {
+  list-style: none; cursor: pointer; border-radius: .25rem;
+}
+.folkefald > summary::-webkit-details-marker { display: none; }
+.folkefald > summary:focus-visible {
+  outline: 2px solid var(--merke); outline-offset: 4px;
+}
+.andlet-rad { display: flex; gap: .25rem; margin-bottom: .5rem; }
+.folkeord { display: flex; gap: .75rem; }
+.folkeord::after {
+  content: "›"; margin-left: auto; padding-inline: .25rem;
+  transition: transform .15s ease;
+}
+.folkefald[open] .folkeord::after { transform: rotate(90deg); }
+.folkefald > summary:hover .folkeord { color: var(--merke); }
+.folkefald > ul { margin-top: .75rem; }
+
 /* ---- an event in a list ----
    The house's class row. On your week it fills the Answer tile; on a
    group's page the title is a link and covers the row. The third
@@ -269,7 +337,7 @@ span.dagmerke { cursor: inherit; }
 }
 .svarlinje + .svarlinje { margin-top: .5rem; }
 .svarnamn {
-  flex: 0 0 4rem; color: var(--blekk-lys); overflow-wrap: anywhere;
+  flex: 0 0 4.5rem; color: var(--blekk-lys); overflow-wrap: anywhere;
 }
 .svarlinje .brytar { flex: 1; }
 /* Too narrow for both on a line: the name goes over its switch. */
@@ -372,8 +440,8 @@ span.dagmerke { cursor: inherit; }
   border-radius: .25rem;
 }
 .prat-run.mi { background: color-mix(in srgb, var(--blekk) 6%, transparent); }
-.prat-andlet {
-  position: absolute; left: .5rem; top: .5rem;
+.prat-andlet { position: absolute; left: .5rem; top: .5rem; }
+.andlet {
   width: 2.25rem; height: 2.25rem; border-radius: .25rem;
   display: grid; place-items: center;
   background: color-mix(in srgb, var(--blekk) 12%, transparent);
