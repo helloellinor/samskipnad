@@ -4,6 +4,8 @@ Every picked screen is a set of tiles on one CSS grid. The tiles are
 the same at every width and come in the same order in the page; only
 where they sit changes. Sheets 6–8 draw them at 390, 768 and 1280 px.
 CSS only: grid, media queries, `position`. No script moves anything.
+All of them are built (2026-12-22): `cmd/samskipnad/product.html` and
+`ruter.css`.
 
 ## Widths
 
@@ -51,14 +53,20 @@ get smaller.
   no guessed padding; from 48rem it is `position: static` in its
   tile.
   - Event: the answer switches; wider, the Answer tile.
-  - Group: New event and Invite; wider, the end of the head tile.
-  - Run the group, the board: Save, Subscribe; wider, the head tile.
+  - Group: New event; wider, the end of the head tile.
+  - Run the group: Save changes; wider, the head tile.
+  - The board: Subscribe and Send an event; wider, the head tile.
   - You: Save; wider, the end of the Texts tile (what it saves).
 - Actions that work at once (Copy, Make a passkey, New link) keep
   their outlined button in their own tile at every width.
 - Week: picking a row fills the Answer tile (htmx). Below 48rem that
   tile is a sheet fixed to the bottom, hidden until a row is picked;
-  from 48rem it is a normal tile beside the list.
+  from 48rem it is a normal tile beside the list, and it stays in
+  view (`position: sticky`) while the list scrolls.
+- A sticky tile stops under the header, whose height the house
+  measures (`--sidehovud-hogd`); the header is two rows below 80rem.
+- A switch keeps every word on one line. In a tile narrower than
+  20.5rem the name goes over its switch.
 
 ## Chat
 
@@ -78,26 +86,25 @@ get smaller.
 
 ## The board's wall
 
-The Posters view is one tile with its own grid:
-`repeat(auto-fill, minmax(9.375rem, 1fr))`, rows of .5rem, and each
-poster spanning as many rows as its shape needs (the server knows its
-width and height). That gives 2 columns on a phone, 4 at 768 px and 7
-at 1280 px. No poster is cropped.
+The Posters view is one tile laid with CSS grid lanes: each poster
+keeps its shape and goes in the lane that is shortest. A browser
+without lanes gets the same wall in CSS columns. That gives 2 lanes on
+a phone, 4 at 768 px and 5 at 1280 px. No poster is cropped.
 
 ## Templates
 
-Each line is one `grid-template-areas` row; `.` is an empty cell.
-These are where the tiles sit; when a screen is built, they become
-column boxes as described under Tiles.
+Where the tiles sit, as built. `h` is the head over the columns; a, b
+and c are the column boxes. The phone's list is its order of tiles.
 
-Week B
+Week B (`/`)
 
-    390:  head / week / groups
-    768:  "head head" "week answer" "week groups"
-    1280: "head head head" "week answer groups"
+    390:  head / this week / free places / groups / passkey
+          (answer: a sheet, once a row is picked)
+    768:  h: head, then a: this week, free places | b: answer
+          c: groups, passkey, under a, so the answer can stay in view
+    1280: h, then a | b | c side by side
 
-Event A, built (cmd/samskipnad/product.html, "event"). The answer is
-the foot on a phone; the organizer's tiles follow the chat there.
+Event A (`/e/{key}`)
 
     390:  head / who / place / papers / form / chat / organizer…
           / answer
@@ -105,38 +112,35 @@ the foot on a phone; the organizer's tiles follow the chat there.
           b: answer, who, then c: chat, below b
     1280: a | b | c side by side
 
-Group (D's week and E's board)
+Group (`/g/{gid}`: D's week and E's board)
 
-    390:  head / week / chat / board / people / run
-    768:  "head head" "week chat" "board chat" "people run"
-    1280: "head head chat" "week board chat" "people run chat"
+    390:  head / coming up / chat / board / people / run / calendar
+          / new event
+    768:  h: head, then a: coming up, people
+          c: chat, then b: board, run, calendar, below c
+    1280: h over a | b, and c: chat beside the head too
 
-Run the group (F)
+Run the group (F, `/g/{gid}/run`)
 
-    390:  head / about / taking / invite / board / reminders
-    768:  "head head" "about taking" "about invite" "reminders board"
-    1280: "head head head" "about taking invite"
-          "about reminders board"
+    390:  head / about / taking part / invite / board / reminders
+          / calendar / save
+    768:  h: head, save, then a: about, calendar
+          b: taking part, reminders, then c: invite, board, below b
+    1280: h, then a | b | c side by side
 
-You A+C
+You A+C (`/you`)
 
-    390:  head / texts / calendar / passkeys / codes / children
-    768:  "head head" "texts calendar" "texts passkeys"
-          "children codes"
-    1280: "head head head" "texts calendar passkeys"
-          "texts children codes"
+    390:  head / texts / calendar / passkeys / codes / children / save
+    768:  h: head, then a: texts, save
+          b: calendar, children, then c: passkeys, codes, below b
+    1280: h, then a | b | c side by side
 
-Board, List
+Board, List (`/board/{gid}`)
 
-    390:  head / view / d1 / d2 / d3 (one tile a day)
-    768:  "head head" "view view" "d1 d2" "d3 ."
-    1280: "head head view" "d1 d2 d3"
+    390:  head / view / a tile a day / calendar / subscribe, send
+    768:  h: head, then view across, then the days two to a row
+    1280: h over two columns, view in the third, the days three to a
+          row
 
-Board, Posters
-
-    390:  head / view / wall
-    768:  "head head" "view view" "wall wall"
-    1280: "head head view" "wall wall wall"
-
-The list's day tiles are as many as there are days, so their areas
-are not named: from 48rem they flow two, then three, to a row.
+Board, Posters (`?view=posters`): the same, with the wall across every
+column where the days were.

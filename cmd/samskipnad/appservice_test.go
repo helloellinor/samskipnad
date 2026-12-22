@@ -127,9 +127,15 @@ func (f *fakeHS) ServeHTTP(w W, r R) {
 	case parts[0] == "createRoom":
 		var spec struct {
 			Alias string `json:"room_alias_name"`
+			Name  string `json:"name"`
+			Topic string `json:"topic"`
 		}
 		json.Unmarshal(body, &spec)
 		id := newID("!r")
+		f.state[id+" m.room.name "], _ = json.Marshal(
+			map[string]string{"name": spec.Name})
+		f.state[id+" m.room.topic "], _ = json.Marshal(
+			map[string]string{"topic": spec.Topic})
 		if spec.Alias != "" {
 			f.aliases["#"+spec.Alias+":test"] = id
 		}

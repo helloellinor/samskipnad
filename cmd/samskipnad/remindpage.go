@@ -1,17 +1,15 @@
 package main
 
 // The organizer's say over reminders (schedule.go): on the event
-// page for one event, and on the group page for every event without
-// its own. Both are one sentence: "Ask those who have not answered
-// again [3 days before] and [the day before], and remind those coming
-// [3 hours before]."
+// page for one event, and on the group's Run page (rungroup.go) for
+// every event without its own. The event's is one sentence: "Ask
+// those who have not answered again [3 days before] and [the day
+// before], and remind those coming [3 hours before]."
 //
 //	/reminders/{key}   one event's ("group" puts back the group's)
-//	/g/{gid}/reminders the group's
 
 import (
 	"errors"
-	"net/http"
 	"slices"
 	"time"
 )
@@ -37,7 +35,6 @@ type remindForm struct {
 	Action        string
 	Asked         bool // everyone is asked, so there are nudges
 	Own           bool // the event has its own; false: the group's
-	Event         bool // on an event's page
 	Nudge1        string
 	Nudge2        string
 	Remind        string
@@ -76,8 +73,7 @@ func newRemindForm(r Reminders, asked bool) remindForm {
 
 func eventRemindForm(st State, ev Event, key string) remindForm {
 	f := newRemindForm(st.remindersOf(ev), ev.JoinMode == JoinInvite)
-	f.Action, f.Own, f.Event = "/reminders/"+key, ev.Reminders != nil,
-		true
+	f.Action, f.Own = "/reminders/"+key, ev.Reminders != nil
 	return f
 }
 
@@ -150,45 +146,33 @@ func (a *App) reminders(w W, r R) {
 	})
 }
 
-// groupReminders is the group's sentence posted.
-func (a *App) groupReminders(w W, r R) {
-	me, ok := a.me(r)
-	if !ok {
-		http.Redirect(w, r, "/", http.StatusSeeOther)
-		return
-	}
-	gid := r.PathValue("gid")
-	var g Group
-	found := false
-	a.s.Read(func(st State, _ []Entry) {
-		g, found = st.Groups[gid]
-		found = found && st.organizes(gid, me.ID)
-	})
-	if !found {
-		http.NotFound(w, r)
-		return
-	}
-	keep := defaultReminders
+// groupReminders are what a group's events have without their own.
+func groupReminders(g Group) Reminders {
 	if g.Reminders != nil {
-		keep = *g.Reminders
+		return *g.Reminders
 	}
-	got, err := readReminders(r, keep, true)
-	if err == nil {
-		g.Organizers = slices.Clone(g.Organizers)
-		g.Members = slices.Clone(g.Members)
-		g.Reminders = got
-		err = a.s.Append(me.ID, OpGroup, g)
-	}
-	fail(w, r, "/g/"+gid, err)
+	return defaultReminders
 }
 
-// groupRemindForm is the group's sentence, for an organizer.
+// groupRemindForm is the group's reminders, on its Run page.
 func groupRemindForm(g Group) remindForm {
-	r := defaultReminders
-	if g.Reminders != nil {
-		r = *g.Reminders
+	return newRemindForm(groupReminders(g), true)
+}
+
+// remindersInShort is the first thing a group's reminders do, for the
+// row that leads to them: "3 days before", or "Off".
+func remindersInShort(g Group) string {
+	f := groupRemindForm(g)
+	for _, c := range []struct {
+		step string
+		from []stepChoice
+	}{{f.Nudge1, f.Nudges}, {f.Nudge2, f.Nudges},
+		{f.Remind, f.Ahead}} {
+		for _, k := range c.from {
+			if c.step != "" && k.Step == c.step {
+				return upperFirst(k.Name)
+			}
+		}
 	}
-	f := newRemindForm(r, true)
-	f.Action, f.Own = "/g/"+g.ID+"/reminders", g.Reminders != nil
-	return f
+	return "Off"
 }

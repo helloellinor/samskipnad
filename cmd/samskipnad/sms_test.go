@@ -682,21 +682,42 @@ func TestTextPages(t *testing.T) {
 		!strings.Contains(page, "Emil&#39;s own mobile number") {
 		t.Fatal("no number form on /you")
 	}
-	res, _ := ola.post("/you/sms", url.Values{"csrf": {ola.token()},
-		"person": {"ola"}, "phone": {"912 34 567"},
-		"channel": {chanBoth}})
-	if res.StatusCode != http.StatusSeeOther {
-		t.Fatalf("saving: %d", res.StatusCode)
+	// One form for all three; only Ola's own number is filled in.
+	form := url.Values{"csrf": {ola.token()},
+		"person":    {"ola", "aksel", "emil"},
+		"phone-ola": {"912 34 567"}, "channel-ola": {chanBoth},
+		"phone-aksel": {""}, "channel-aksel": {chanMatrix},
+		"phone-emil": {""}, "channel-emil": {chanMatrix}}
+	res, _ := ola.post("/you/sms", form)
+	if res.StatusCode != http.StatusSeeOther ||
+		res.Header.Get("Location") != "/you" {
+		t.Fatalf("saving: %d %s", res.StatusCode,
+			res.Header.Get("Location"))
 	}
 	_, page = ola.get("/you")
 	if !strings.Contains(page,
 		"Waiting for JA from &#43;47 912 34 567") {
 		t.Error("no word of the text that went")
 	}
+	// A bad number says whose it is, and Ola's own stands.
+	form.Set("phone-ola", st.app.sms.View("ola").Phone)
+	form.Set("phone-emil", "12")
+	form.Set("channel-emil", chanSMS)
+	res, _ = ola.post("/you/sms", form)
+	if !strings.Contains(res.Header.Get("Location"), "err=Emil") {
+		t.Errorf("a bad number: %s", res.Header.Get("Location"))
+	}
+	if v := st.app.sms.View("ola"); v.Channel != chanBoth {
+		t.Errorf("Ola's own changed: %+v", v)
+	}
+	// A child who is not Ola's is refused, without a name.
 	res, _ = ola.post("/you/sms", url.Values{"csrf": {ola.token()},
-		"person": {"emil"}, "phone": {"12"}, "channel": {chanSMS}})
-	if !strings.Contains(res.Header.Get("Location"), "err=") {
-		t.Error("a bad number was taken")
+		"person": {"sofie"}, "phone-sofie": {"912 34 569"},
+		"channel-sofie": {chanSMS}})
+	if l := res.Header.Get("Location"); !strings.Contains(l, "err=") ||
+		strings.Contains(l, "Sofie") ||
+		st.app.sms.View("sofie").Phone != "" {
+		t.Errorf("Nora's child: %s", l)
 	}
 
 	a := st.app

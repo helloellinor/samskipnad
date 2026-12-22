@@ -99,9 +99,17 @@ On the Mac, in this repo:
       heim:utplassering/samskipnad/nett/samskipnad
     rsync -az deploy/heim/ \
       heim:utplassering/samskipnad/heimtenar/oppsett/
+    rsync -az --delete ~/kjernekraft/static/{css,js,fonts,img} \
+      heim:utplassering/samskipnad/stil/static/
     ssh heim 'cd utplassering/samskipnad/heimtenar &&
       bash oppsett/install.sh'
     ssh heim 'tmux kill-session -t =sk-nett; ~/vakt.sh | tail -6'
+
+The third command refreshes the borrowed stylesheet. `stil` is a plain
+copy of kjernekraft's `static/`, so it goes stale by itself: a page
+built on a newer kjernekraft looks wrong with an old copy. Pull
+`~/kjernekraft` first, and run the `rsync` with `-n -i` to see what
+it would change.
 
 If `install.sh` says it wrote the registration, restart Zendrite too
 (`=sk-zendrite`, see Restart): it reads the file only at start.

@@ -107,5 +107,5 @@ func (a *App) newGroupFeed(w W, r R) {
 		return
 	}
 	_, err := a.sec.NewFeed(groupFeed(gid))
-	fail(w, r, "/g/"+gid, err)
+	fail(w, r, "/g/"+gid+"/run", err)
 }
