@@ -41,8 +41,8 @@ https://matrix.tail3b07b9.ts.net:10000 was stopped on 2026-12-19.
 
 The stylesheet on heim is `~/utplassering/samskipnad/stil/static`,
 a copy of kjernekraft's `static`, so the studio's own deploy can
-change without changing this. For a new look, `rsync -az --delete ~/kjernekraft/static/{css,js,fonts,img}
-heim:utplassering/samskipnad/stil/static/`.
+change without changing this. Shipping a new Samskipnad refreshes it
+(`deploy/heim/README.md`, "Ship a new Samskipnad").
 
 ### Passkeys
 
@@ -104,8 +104,8 @@ many it keeps for another name (`sayElsewhere`). The tests are in
   ActivityPub's `/ap/g/{gid}`, its outbox and `/ap/events/…`. Public
   events only. Until 2026-12-20 these were registered behind `-dev`
   by mistake, so the live site answered 404.
-- **Public boards** (`board.go`). An organizer opens the board on
-  the group page (`Group.Board`, `POST /g/{gid}/board`). Then
+- **Public boards** (`board.go`). An organizer opens the board under
+  Run the group (`Group.Board`, `POST /g/{gid}/run`). Then
   `/board/{gid}` shows the public events of the next seven days to
   anyone, and `/e/{key}` shows a visitor what, when and where,
   without the names of people coming. A signed-out `/g/{gid}` goes
@@ -125,13 +125,17 @@ many it keeps for another name (`sayElsewhere`). The tests are in
   JSCalendar Link for each, with `rel: "icon"`, `display:
   "graphic"`, the words as its `title`, and its `width` and
   `height`. Pages offer them as a `srcset`.
-- **The poster wall** (`/board/{gid}`, `board.css`). One column per
-  day, events in time order, each poster at the column's width and
-  its own height: never cropped, filtered or tinted (a test reads
-  `board.css` for that). An event without a poster is a plain card
-  of words, the same width. On a phone the days stack. The sheet
-  sits on kjernekraft's and turns its accents to ink and hairlines,
-  so the posters carry the colour. The poster is in the feeds too:
+- **The board's two views** (`/board/{gid}`). The list has a tile a
+  day, events in time order with a small poster beside each.
+  `?view=posters` is the wall: every poster at its lane's width and
+  its own height, never cropped, filtered or tinted (a test reads
+  the sheets for that). `?day=2026-12-24` shows one day in either
+  view. The wall is laid with CSS grid lanes, and with columns where
+  a browser has no lanes yet. An event without a poster is a plain
+  card of words, the same width. `board.css` turns kjernekraft's
+  accents to ink and hairlines, so the posters carry the colour; it
+  is linked inside `<main>` and leaves with the page. The poster is
+  in the feeds too:
   iCalendar `IMAGE;DISPLAY=GRAPHIC` (RFC 7986; public events only,
   since a calendar has no cookie), ActivityPub `image` with the
   words as `name`, and `og:image` with `og:image:alt` on the board
@@ -188,36 +192,47 @@ change still work. Copy this file with the log when a group moves.
 member sees. Every page is built like a kjernekraft page, from
 kjernekraft's parts, on all widths (`-style ~/kjernekraft`, read only:
 the CSS parts and a subset of the scripts are joined per request).
+The screens are tiles in one, two or three columns (`ruter.css`);
+`docs/wireframes/LAYOUT.md` says what sits where.
 
 - `/`: your week. A greeting (`h1`) and one briefing sentence ("Next
   is Training, Sat 19 Dec at 18:00. You have 3 answers to give."),
-  then lists of rows: "Waiting for your answer", "Coming up", "Free
-  places". Your groups in the side column.
-- Picking a row opens kjernekraft's dock along the bottom, drawn by
-  the server. You answer there, with a row of buttons for you and one
-  for each child. Organizers see the count.
-- `/create`, and the group page for whoever runs it: a new event as
-  one sentence, as kjernekraft makes a class: "[Training] on [date]
+  then "This week" by time, each row saying how you stand, and "Free
+  places". Your groups in the third column.
+- Picking a row fills the Answer tile (`GET /svar/{key}`): a switch
+  for you and one for each child. On a phone the tile is a sheet
+  along the bottom, shut until a row is picked.
+- `/create`: a new event as one sentence, as kjernekraft makes a
+  class: "[Training] on [date]
   at [18:00] for [an hour] in [the hall], [once]. [Everyone is
   asked], room for [any] people. Create". Picking "until" as the
   length shows "[last day] at [time]" (CSS `:has()`), for a camp or
   a tournament weekend.
-- `/e/{key}`: one event, with its lists as kjernekraft's tabs
-  (`.faner`) and the dock open. Above them: where (name, address,
-  the coordinates to copy, OpenStreetMap and the phone's own map
-  app through `geo:`), the papers, and a form for you and each
-  child. "Add to calendar" gives the event alone as `.ics`. Whoever
-  runs the group changes place, papers and form in the side column
-  and reads the answers there (`eventpage.go`).
-- `/groups` and `/g/{gid}`: your groups; the invite link as a note,
-  what's coming up, the people (`.folk-liste`)
+- `/e/{key}`: one event: your answers, who's coming as kjernekraft's
+  tabs (`.faner`), where (name, address, the coordinates to copy,
+  OpenStreetMap and the phone's own map app through `geo:`), the
+  papers, a form for you and each child, and the chat. "Add to
+  calendar" gives the event alone as `.ics`. Whoever runs the group
+  changes place, papers and form in tiles under these and reads the
+  answers there (`eventpage.go`). A visitor who may answer gets
+  kjernekraft's dock instead (`/dokk/{key}`).
+- `/groups` and `/g/{gid}`: your groups; one group: what's coming
+  up, the chat, the next posters, the people (`.folk-liste`), the
+  calendar link. `?chat` is the chat alone, for a phone.
+- `/g/{gid}/run` (`rungroup.go`), for whoever runs the group: name
+  and description, how people take part, the invite, the public
+  board, the reminders. One form with one Save, one `group.put` in
+  the log, none when nothing changed. A new name reaches the
+  group's Matrix rooms too (`named` in `mirror.go`).
 - `/` for someone not signed in: what Samskipnad is, the three ways
   to take part drawn as real rows, "Start a group" as a sentence, and
   signing in with a passkey
 - `/join/{invite}`: the group's name and who invited you, then a
   sentence: "I'm [name], and [I take part myself]. Children I answer
   for: [ ] [ ]. Join with a passkey"
-- `/you`: your passkeys, the children you answer for, signing out
+- `/you`: your numbers for texts and your children's, in one form;
+  your calendar link, passkeys, recovery codes, the children you
+  answer for, signing out
 
 A group's colour is the wing down the left edge of its rows, as a
 kind of class has in kjernekraft (`.slag-*`). Rows are kjernekraft's
@@ -226,12 +241,12 @@ of kjernekraft's, and the mark's templates are copied into
 `product.html`; change them there first.
 
 HTMX follows kjernekraft's rules. Only the header boosts whole pages,
-since `hx-target` is inherited. A row asks for its dock
-(`hx-get="/dokk/{key}"`). An answer comes back as the dock with
-`HX-Trigger: svar`, and every region that says something about
-answers listens for `svar from:body` and fetches itself again. A new
-event that fails comes back as the sentence with the reason under
-it; one that works moves you to the group with `HX-Location`. No
+since `hx-target` is inherited. A row on your week asks for the
+Answer tile (`hx-get="/svar/{key}"`). An answer comes back as the
+tile with an `HX-Trigger` header saying `svar`, and every region that
+says something about answers listens for `svar from:body` and fetches
+itself again. A new event that fails comes back as the sentence with
+the reason under it; one that works moves you to the group with `HX-Location`. No
 `<script>` in the templates. Names people typed carry `lang="no"`,
 so the titles hyphenate long words the way kjernekraft's do.
 
@@ -467,10 +482,10 @@ All names here are placeholders. The ones that end up on the wire:
   same day the way bridges do it, `samskipnad_`
 - the six operation names in the log
 - the folder name, and the word for "group" in the interface
-- the screens' routes (`/create`, `/e/`, `/dokk/`, `/groups`, `/g/`,
-  `/join/`, `/answer`, `/dev/…`), the cookie `who`, and the event
-  `svar`. The only classes of our own are `.dokkvem` (a name in front
-  of a row of answers in the dock); the rest are kjernekraft's
+- the screens' routes (`/create`, `/e/`, `/svar/`, `/dokk/`,
+  `/groups`, `/g/`, `/g/…/run`, `/join/`, `/answer`, `/dev/…`), the
+  cookie `who`, and the event `svar`. The classes of our own are in
+  `ruter.css` and `board.css`; the rest are kjernekraft's
 - the list names on an event ("Coming", "No answer", "Booked",
   "Waiting")
 - the three ways to take part, in the interface: "Everyone is asked",
@@ -688,8 +703,8 @@ question. Dates are written the Norwegian way (`16.1.`, 24-hour
 clock, Oslo time); every word sent is in `texts.go`, ready for
 English, bokmål and Nynorsk.
 
-**The organizer's say.** On the event's page (the side column) and
-on the group's page, one sentence: "Ask those who have not answered
+**The organizer's say.** On the event's page, and as three fields
+under Run the group: "Ask those who have not answered
 again [3 days before] and [the day before], and remind those coming
 [3 hours before]." The group's is for every event without its own.
 In the log, on the event or the group:
@@ -747,9 +762,9 @@ public board; otherwise they reach it through the open calendar.
 Signed in, someone not in the group gets the same visitor page for
 any public event (since 2026-12-21; before, it was the member page,
 with the names of people coming), plus the dock if they may answer,
-as Amir does for the café. The dock's height is a guess in CSS where
-kjernekraft measures it; with three children it can cover the last
-row on a phone. Group settings are not built. Invite links are
+as Amir does for the café. That dock's height is a guess in CSS
+where kjernekraft measures it; with three children it can cover the
+last row on a phone. Invite links are
 random; an address like `bitraf.no/maallaget` is the next step.
 
 Places, papers and forms: two organizers changing one event at the

@@ -4,18 +4,17 @@ package main
 // its organizers turn the board on; nothing for a group without one.
 
 import (
-	"net/url"
 	"strings"
 	"testing"
 )
 
-// setBoard has who press the board's button on the group page.
+// setBoard has who turn the board on or off, on the Run page.
 func (v *visitor) setBoard(gid string, on bool) int {
-	f := url.Values{"csrf": {v.token()}}
+	board := "off"
 	if on {
-		f.Set("board", "on")
+		board = "on"
 	}
-	res, _ := v.post("/g/"+gid+"/board", f)
+	res, _ := v.saveRun(gid, map[string]string{"board": board})
 	return res.StatusCode
 }
 
@@ -104,11 +103,16 @@ func TestBoardOn(t *testing.T) {
 	}
 	kari := st.visitor("kari")
 	_, page := kari.get("/g/g12")
-	if !strings.Contains(page, "Open the board") {
-		t.Fatal("no button on the organizer's group page")
+	if !strings.Contains(page, `href="/g/g12/run#board"`) ||
+		strings.Contains(page, "Open the board") {
+		t.Fatal("the organizer's group page does not say it is off")
 	}
 	if code := kari.setBoard("g12", true); code != 303 {
 		t.Fatalf("turning it on: %d", code)
+	}
+	if _, page := kari.get("/g/g12"); !strings.Contains(page,
+		"Open the board") {
+		t.Error("no way to the board from the group page")
 	}
 
 	anon := st.visitor("")

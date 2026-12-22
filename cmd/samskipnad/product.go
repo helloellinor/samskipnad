@@ -1,19 +1,21 @@
 package main
 
 // The product, built the way kjernekraft builds a page: a greeting and
-// one briefing sentence on top, lists of clock marks under it, and a
-// dock that opens along the bottom when you pick one. You answer in
-// the dock. The server draws everything and htmx swaps it in; an
-// answer comes back with HX-Trigger: svar, and every list on the page
-// that listens for "svar" fetches itself again, so no part of the page
-// is left telling the old story.
+// one briefing sentence on top, and tiles under it (ruter.css). On
+// your week you pick a clock mark, and the Answer tile beside the list
+// fills with that event. The server draws everything and htmx swaps it
+// in; an answer comes back with HX-Trigger: svar, and every list on
+// the page that listens for "svar" fetches itself again, so no part of
+// the page is left telling the old story.
 //
 //	/               your week
+//	/svar/{key}     the Answer tile for one event (a fragment)
 //	/groups         your groups; /g/{gid} is one of them
+//	/g/{gid}/run    running it, for its organizers (rungroup.go)
 //	/create         a new event, written as one sentence
 //	/e/{key}        one event, with who's coming in tabs
-//	/dokk/{key}     the dock for one event (a fragment)
-//	/answer         an answer; replies with the dock
+//	/dokk/{key}     the dock, for a visitor who may answer
+//	/answer         an answer; replies with what it was sent from
 //	/join/{invite}  joining from a link
 //
 // The developer page is at /dev.
@@ -49,11 +51,12 @@ type App struct {
 	clock *devClock // moved only with -dev
 }
 
-// Plain words for the three ways of taking part.
-var modes = []struct{ Mode, Name, Hint string }{
-	{JoinInvite, "Everyone is asked", "Like a team."},
-	{JoinRestricted, "People book a place", "Like a class."},
-	{JoinFree, "Anyone can come", "Like a café."},
+// Plain words for the three ways of taking part: in a sentence, and
+// on a switch.
+var modes = []struct{ Mode, Name, Short string }{
+	{JoinInvite, "Everyone is asked", "Asked"},
+	{JoinRestricted, "People book a place", "Book a place"},
+	{JoinFree, "Anyone can come", "Anyone"},
 }
 
 type choice struct {
@@ -110,8 +113,11 @@ func (a *App) routes(mux *http.ServeMux) {
 	h("POST /new", a.newGroup)
 	h("GET /groups", a.groups)
 	h("GET /g/{gid}", a.group)
+	h("GET /g/{gid}/run", a.runGroup)
+	h("POST /g/{gid}/run", a.saveGroup)
 	h("GET /create", a.createForm)
 	h("POST /create", a.create)
+	h("GET /svar/{key...}", a.svar)
 	h("GET /e/{key...}", a.event)
 	h("GET /dokk/{key...}", a.dock)
 	h("GET /join/{invite}", a.joinForm)
@@ -123,7 +129,6 @@ func (a *App) routes(mux *http.ServeMux) {
 	h("POST /poster/{key...}", a.poster)
 	h("POST /ask/{key...}", a.ask)
 	h("POST /reminders/{key...}", a.reminders)
-	h("POST /g/{gid}/reminders", a.groupReminders)
 	h("POST /reply/{key...}", a.reply)
 	h("GET /f/{sum}", a.serveFile)
 	h("GET /ics/{key...}", a.eventCal)
@@ -454,7 +459,8 @@ func (a *App) group(w W, r R) {
 			// the group's name would only repeat the title.
 			for _, o := range ev.Between(now, now.Add(14*day)) {
 				c := card(st, o, me.ID, org)
-				c.Byline = c.Date
+				c.Byline, c.Use = c.Date, "link"
+				c.State, c.Asks = stateWords(c)
 				rows = append(rows, c)
 			}
 		}
@@ -462,8 +468,7 @@ func (a *App) group(w W, r R) {
 		d = map[string]any{
 			"Title": g.Name, "G": g, "Wing": wing(g.ID),
 			"Organizer": org, "People": people, "Rows": rows,
-			"Link": baseURL(r) + "/join/" + g.Invite,
-			"Err":  r.FormValue("err"), "Tab": "groups",
+			"Err": r.FormValue("err"), "Tab": "groups",
 		}
 		if len(rows) > 0 {
 			d["Next"] = rows[0]
@@ -471,26 +476,33 @@ func (a *App) group(w W, r R) {
 		if c, ok := chatFor(st, gid, "", me.ID); ok {
 			c.CSRF = a.ses.Token(r)
 			d["Chat"] = c
+			d["Back"], d["BackTo"] = "/g/"+gid, g.Name
 		}
-		if org {
-			f := newEventForm([]Group{g}, g)
-			f.CSRF = a.ses.Token(r)
-			d["Form"] = f
-			rf := groupRemindForm(g)
-			rf.CSRF = f.CSRF
-			d["Remind"] = rf
+		if g.Board {
+			d["Posters"] = boardPosters(boardWeek(st, gid, now), 2)
 		}
+		d["Asks"] = remindersInShort(g)
 	})
 	if d == nil {
 		a.groupElsewhere(w, r, gid)
 		return
 	}
+	// ?chat is the chat on a page of its own, for a phone.
+	if _, ok := d["Chat"]; ok && r.URL.Query().Has("chat") {
+		a.render(w, r, "pratside", d)
+		return
+	}
 	d["Feed"] = a.feedLink(r, groupFeed(gid))
-	d["BoardLink"] = a.pk.originOf(r) + "/board/" + gid
-	d["Waiting"] = len(a.subs.list(func(s Submission) bool {
+	d["Waiting"] = a.waitingFor(gid)
+	a.render(w, r, "group", d)
+}
+
+// waitingFor counts the events sent to a group's board that nobody
+// has answered.
+func (a *App) waitingFor(gid string) int {
+	return len(a.subs.list(func(s Submission) bool {
 		return s.Group == gid && s.Status == subWaiting
 	}))
-	a.render(w, r, "group", d)
 }
 
 // ---------- a new event, as one sentence ----------
@@ -746,12 +758,14 @@ func (a *App) eventPage(w W, r R, key string, notes map[string]note) {
 				"/e/" + key + "?fane=" + t.Key, n, false})
 		}
 		tabs[on].On = true
+		// The answers are on the page itself (the Answer tile), so
+		// the dock stays shut here.
 		dock := dockFor(st, o, me.ID)
-		dock.Open, dock.CSRF = true, a.ses.Token(r)
 		org := st.organizes(ev.Group, me.ID)
 		d = map[string]any{
-			"Title": ev.Title, "C": dock.C, "Dock": dock,
-			"Tabs": tabs, "List": by[tabs[on].Key],
+			"Title": ev.Title, "C": dock.C,
+			"SvarNote": notes["svar"],
+			"Tabs":     tabs, "List": by[tabs[on].Key],
 			"Summary": summary(ev.JoinMode, ev.MaxAttendees, count),
 			"Tab":     "week", "Key": key, "Org": org,
 			"Err":    r.FormValue("err"),
@@ -766,6 +780,7 @@ func (a *App) eventPage(w W, r R, key string, notes map[string]note) {
 		if c, ok := chatFor(st, ev.Group, ev.UID, me.ID); ok {
 			c.CSRF = a.ses.Token(r)
 			d["Chat"] = c
+			d["Back"], d["BackTo"] = "/e/"+key, ev.Title
 		}
 		if org {
 			e := editFor(ev, notes)
@@ -778,6 +793,12 @@ func (a *App) eventPage(w W, r R, key string, notes map[string]note) {
 	})
 	if d == nil {
 		http.NotFound(w, r)
+		return
+	}
+	// ?chat is the chat on a page of its own, for a phone, where the
+	// event page shows the chat as one row.
+	if _, ok := d["Chat"]; ok && r.URL.Query().Has("chat") {
+		a.render(w, r, "pratside", d)
 		return
 	}
 	a.render(w, r, "event", d)
@@ -972,9 +993,33 @@ type answerRow struct {
 	Who     who
 	Self    bool
 	Label   string
+	Status  string // the answer given, or needs-action
 	Shown   string // what the roster makes of it: waiting, say
 	Waiting int
 	Buttons []dockButton
+	Switch  []dockButton // the event page's switch (answerSwitch)
+}
+
+// answerSwitch is one person's answer as a switch: every answer they
+// can give, side by side, the one given pressed. Nothing is pressed
+// until they answer.
+func answerSwitch(mode, status, shown string) []dockButton {
+	segs := []dockButton{{Label: "Coming", Status: "accepted"},
+		{Label: "Not coming", Status: "declined"}}
+	switch mode {
+	case JoinInvite:
+		segs = []dockButton{segs[0],
+			{Label: "Maybe", Status: "tentative"}, segs[1]}
+	case JoinRestricted:
+		segs[0].Label, segs[1].Label = "Booked", "Not booked"
+	}
+	for i := range segs {
+		segs[i].Pressed = segs[i].Status == status
+		if segs[i].Status == "accepted" && shown == "waiting" {
+			segs[i].Label = "Waiting"
+		}
+	}
+	return segs
 }
 
 // weekCard is one occurrence as the viewer sees it.
@@ -992,8 +1037,14 @@ type weekCard struct {
 	Until                    string // the last day, if not the first
 	UntilClock               string
 	Place                    string // which list on the week
-	start                    time.Time
-	taken, missing           int
+	// Use is what a row does: "pick" fills the Answer tile, "link"
+	// opens the event, "" nothing. On is the row picked.
+	Use            string
+	On             bool
+	State          string // where you stand, on the row
+	Asks           bool   // State asks for your answer
+	start          time.Time
+	taken, missing int
 
 	// kjernekraft's clock mark (dagmerke), by its own field names.
 	Form             Mark
@@ -1005,6 +1056,85 @@ type weekCard struct {
 type section struct {
 	Title string
 	Rows  []weekCard
+}
+
+// stateWords is what a row says about you and your children: who still
+// has to answer, or where everyone stands, or the places left.
+func stateWords(c weekCard) (words string, asks bool) {
+	if c.Place == "ask" {
+		var names []string
+		for _, row := range c.Rows {
+			switch {
+			case row.Status != "needs-action":
+			case row.Self:
+				names = append([]string{"you"}, names...)
+			default:
+				names = append(names, firstName(row.Who.Name))
+			}
+		}
+		if len(names) == 1 && names[0] == "you" {
+			return "Answer", true
+		}
+		return "Answer for " + andList(names), true
+	}
+	if s := standing(c); s != "" {
+		return upperFirst(s), false
+	}
+	return upperFirst(c.Seats), false
+}
+
+// answerTile is the Answer tile on the week, for the event picked.
+type answerTile struct {
+	C    weekCard
+	Sum  string // how many are coming
+	Idle bool   // nobody picked it: a phone keeps it shut
+	Note note
+	CSRF string // the form token (guard.go)
+}
+
+// tileFor draws the tile for one occurrence.
+func tileFor(st State, o Occurrence, me string) answerTile {
+	count := map[string]int{}
+	for _, l := range st.Roster(o) {
+		count[l.Shown]++
+	}
+	return answerTile{C: card(st, o, me, false),
+		Sum: upperFirst(summary(o.Event.JoinMode,
+			o.Event.MaxAttendees, count))}
+}
+
+// svar is the Answer tile for the row picked. "shut" is the cross on
+// a phone: the same event, with the sheet away.
+func (a *App) svar(w W, r R) {
+	me, ok := a.me(r)
+	key := r.PathValue("key")
+	t, found := answerTile{}, false
+	if ok {
+		t, found = a.tile(r, key, me.ID)
+	}
+	if !found {
+		http.NotFound(w, r)
+		return
+	}
+	t.Idle = r.FormValue("shut") != ""
+	// After the swap the list fetches itself again, and marks the row
+	// the tile now names.
+	w.Header().Set("HX-Trigger-After-Swap", "vald")
+	fragment(w, "svarrute", t)
+}
+
+// tile is the Answer tile for key, if me may see the event.
+func (a *App) tile(r R, key, me string) (answerTile, bool) {
+	var t answerTile
+	found := false
+	a.s.Read(func(st State, _ []Entry) {
+		var o Occurrence
+		if o, found = see(st, key, me); found {
+			t = tileFor(st, o, me)
+		}
+	})
+	t.CSRF = a.ses.Token(r)
+	return t, found
 }
 
 func (a *App) week(w W, r R, me Person) {
@@ -1026,21 +1156,25 @@ func (a *App) week(w W, r R, me Person) {
 			}
 		}
 	})
+	// One list in time order: what you answer for and what you are
+	// on. Places you could take come after it.
+	soon := append(append([]weekCard{}, lists["ask"]...),
+		lists["coming"]...)
+	sortCards(soon)
+	sortCards(lists["ask"])
+	sortCards(lists["free"])
+	picked := pickRow(r.FormValue("vald"), lists["ask"], soon,
+		lists["free"])
 	var sections []section
 	for _, s := range []section{
-		{"Waiting for your answer", lists["ask"]},
-		{"Coming up", lists["coming"]},
-		{"Free places", lists["free"]},
+		{"This week", soon}, {"Free places", lists["free"]},
 	} {
 		if len(s.Rows) > 0 {
-			sortCards(s.Rows)
+			markRows(s.Rows, picked)
 			sections = append(sections, s)
 		}
 	}
 	// The briefing: what is next, and how many answers are missing.
-	soon := append(append([]weekCard{}, lists["ask"]...),
-		lists["coming"]...)
-	sortCards(soon)
 	missing := 0
 	for _, c := range lists["ask"] {
 		missing += c.missing
@@ -1053,7 +1187,37 @@ func (a *App) week(w W, r R, me Person) {
 	if len(soon) > 0 {
 		d["Next"] = soon[0]
 	}
+	if t, ok := a.tile(r, picked, me.ID); ok {
+		t.Idle = true
+		d["Tile"] = t
+	}
 	a.render(w, r, "week", d)
+}
+
+// pickRow is the row the Answer tile starts on: the one asked for if
+// it is there, or else the first that has one, in the lists' order.
+func pickRow(want string, lists ...[]weekCard) string {
+	first := ""
+	for _, l := range lists {
+		for _, c := range l {
+			if c.Key == want {
+				return want
+			}
+			if first == "" {
+				first = c.Key
+			}
+		}
+	}
+	return first
+}
+
+// markRows readies rows for the week: they fill the Answer tile, say
+// where you stand, and one of them is the one picked.
+func markRows(rows []weekCard, picked string) {
+	for i := range rows {
+		rows[i].Use, rows[i].On = "pick", rows[i].Key == picked
+		rows[i].State, rows[i].Asks = stateWords(rows[i])
+	}
 }
 
 var anchorSafe = strings.NewReplacer("/", "-", ":", "")
@@ -1121,9 +1285,10 @@ func card(st State, o Occurrence, me string, org bool) weekCard {
 		}
 		c.Rows = append(c.Rows, answerRow{
 			Who: whoIs(st, id), Self: id == me,
-			Shown: shown, Waiting: waiting,
+			Status: status, Shown: shown, Waiting: waiting,
 			Label:   statusWord(ev.JoinMode, shown),
 			Buttons: dockButtons(ev.JoinMode, status),
+			Switch:  answerSwitch(ev.JoinMode, status, shown),
 		})
 	}
 	if org {
@@ -1264,6 +1429,29 @@ func (a *App) answer(w W, r R) {
 		return
 	}
 	key := occKey(rsvp.Event, rsvp.RecurrenceID)
+	// From the event page's own switch: the page comes back whole,
+	// with what went wrong under the switch.
+	var bad note
+	if err != nil {
+		bad = note{sentence(err.Error()), true}
+	}
+	switch r.FormValue("page") {
+	case "event":
+		a.eventPage(w, r, key, map[string]note{"svar": bad})
+		return
+	case "week": // the Answer tile on the week
+		t, found := a.tile(r, key, me.ID)
+		if !found {
+			http.NotFound(w, r)
+			return
+		}
+		t.Note = bad
+		if err == nil {
+			w.Header().Set("HX-Trigger-After-Swap", "svar")
+		}
+		fragment(w, "svarrute", t)
+		return
+	}
 	var d dockData
 	found := false
 	a.s.Read(func(st State, _ []Entry) {
@@ -1293,10 +1481,11 @@ func (a *App) answer(w W, r R) {
 //go:embed product.html
 var productHTML string
 
-// Our own scripts: making and using passkeys (passkey.js), and
-// marking the header link for pages below a section (seksjon.js).
+// Our own scripts: making and using passkeys (passkey.js), marking
+// the header link for pages below a section (seksjon.js), and the Copy
+// buttons (kopi.js).
 //
-//go:embed passkey.js seksjon.js board.css
+//go:embed passkey.js seksjon.js kopi.js board.css ruter.css
 var scripts embed.FS
 
 var product = template.Must(template.New("").Funcs(template.FuncMap{
@@ -1309,6 +1498,7 @@ var product = template.Must(template.New("").Funcs(template.FuncMap{
 		}
 		return m
 	},
+	"upperFirst":     upperFirst,
 	"markIndex":      SkiveIndeks,
 	"markSliceCount": SkiveTal,
 	"markSilhouette": SilhouettePath,

@@ -137,6 +137,7 @@ func TestGuardWantsToken(t *testing.T) {
 	routes := []string{"/answer", "/create", "/new", "/signout",
 		"/where/camp", "/papers/camp", "/ask/camp", "/reply/camp",
 		"/join/x", "/you/ical", "/you/recovery-codes", "/g/g12/ical",
+		"/g/g12/run",
 		"/account-recovery", "/gjenoppretting", "/passkey/challenge",
 		"/passkey/new", "/passkey/signin", "/chat?e=match",
 		"/prat?e=match"}
@@ -263,8 +264,9 @@ func TestEveryFormHasToken(t *testing.T) {
 		"": {"/", "/?start=1", "/account-recovery",
 			"/gjenoppretting", "/join/" + invite},
 		"kari": {"/", "/groups", "/g/g12", "/create", "/you",
-			"/e/camp", "/dokk/match"},
-		"ola":    {"/e/camp", "/dokk/camp", "/g/g12"},
+			"/e/camp", "/dokk/match", "/g/g12/run"},
+		"ola": {"/", "/you", "/e/camp", "/dokk/camp", "/g/g12",
+			"/svar/camp"},
 		"ingrid": {"/g/studio"},
 	}
 	forms := 0

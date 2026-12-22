@@ -634,7 +634,6 @@ func TestRemindersInMatrix(t *testing.T) {
 func TestReminderForms(t *testing.T) {
 	st := newSite(t)
 	kari := st.visitor("kari")
-	tok := kari.token()
 	of := func() (ev *Reminders, g *Reminders) {
 		st.app.s.Read(func(s State, _ []Entry) {
 			ev = s.Events["match"].Reminders
@@ -646,7 +645,7 @@ func TestReminderForms(t *testing.T) {
 	if !strings.Contains(page, `id="paaminning"`) ||
 		!strings.Contains(page,
 			`<option value="P3D" selected>3 days before`) ||
-		!strings.Contains(page, "The group's, until") {
+		strings.Contains(page, "Use the group's") {
 		i := strings.Index(page, `id="paaminning"`)
 		t.Fatalf("no reminders on the match's page:\n%s",
 			page[max(i, 0):min(len(page), max(i, 0)+1500)])
@@ -664,6 +663,10 @@ func TestReminderForms(t *testing.T) {
 		!slices.Equal(ev.Accepted, []string{"PT1H"}) {
 		t.Fatalf("the match's own: %+v", ev)
 	}
+	if _, page := kari.get("/e/match"); !strings.Contains(page,
+		"Use the group's") {
+		t.Error("no way back to the group's reminders")
+	}
 	post(kari, "/reminders/match", url.Values{"nudge1": {"P9D"},
 		"remind": {""}})
 	if ev2, _ := of(); !slices.Equal(ev2.Accepted, ev.Accepted) {
@@ -674,9 +677,9 @@ func TestReminderForms(t *testing.T) {
 		t.Errorf("back to the group's: %+v", ev)
 	}
 	// The group's: nothing but one nudge, the day before.
-	f := url.Values{"csrf": {tok}, "nudge1": {"P1D"},
-		"nudge2": {"P1D"}, "remind": {""}}
-	if res, _ := kari.post("/g/g12/reminders", f); res.StatusCode != 303 {
+	if res, _ := kari.saveRun("g12", map[string]string{
+		"nudge1": "P1D", "nudge2": "P1D", "remind": ""}); res.
+		StatusCode != 303 {
 		t.Fatalf("the group's: %d", res.StatusCode)
 	}
 	if _, g := of(); g == nil ||
@@ -690,8 +693,8 @@ func TestReminderForms(t *testing.T) {
 		url.Values{"remind": {""}}); code != 404 {
 		t.Errorf("Ola changed the match: %d", code)
 	}
-	if code := post(ola, "/g/g12/reminders",
-		url.Values{"remind": {""}}); code != 404 {
-		t.Errorf("Ola changed the group: %d", code)
+	if res, _ := ola.saveRun("g12", map[string]string{
+		"remind": "PT1H"}); res.StatusCode != 404 {
+		t.Errorf("Ola changed the group: %d", res.StatusCode)
 	}
 }

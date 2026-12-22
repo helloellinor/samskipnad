@@ -7,6 +7,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
@@ -42,31 +43,65 @@ func (a *App) moveClock(w W, r R) {
 	http.Redirect(w, r, "/dev/sms", http.StatusSeeOther)
 }
 
-// smsForms is what /you shows: a form for me, and one for each child.
+// smsForms is what /you shows: a number for me and one for each
+// child, in one form.
 func (a *App) smsForms(me Person, kids []who) map[string]any {
 	if a.sms == nil {
 		return nil
 	}
 	views := []smsView{a.sms.View(me.ID)}
-	views[0].Name = "My"
+	views[0].Name = "Your"
 	for _, k := range kids {
 		v := a.sms.View(k.ID)
 		v.Name = firstName(k.Name) + "'s own"
 		views = append(views, v)
 	}
-	return map[string]any{"People": views,
+	return map[string]any{"People": views, "Channels": channels,
 		"Number": showPhone(a.sms.Number)}
 }
 
+// channels are the ways a question may come, as the switch says them.
+var channels = []struct{ Channel, Name string }{
+	{chanMatrix, "Matrix"}, {chanSMS, "SMS"}, {chanBoth, "Both"}}
+
+// setNumber saves the Texts form: a number and a channel for each
+// person in it. Only those changed are touched; a save with nothing
+// changed is for everyone, since saving again is how a number that
+// has not answered gets asked once more (SetNumber).
 func (a *App) setNumber(w W, r R) {
 	me, ok := a.me(r)
 	if !ok {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	}
-	err := a.sms.SetNumber(me.ID, r.FormValue("person"),
-		r.FormValue("phone"), r.FormValue("channel"))
-	fail(w, r, "/you", err)
+	r.ParseForm()
+	var all, changed []string
+	for _, id := range r.PostForm["person"] {
+		v := a.sms.View(id)
+		all = append(all, id)
+		if r.FormValue("phone-"+id) != v.Phone ||
+			r.FormValue("channel-"+id) != v.Channel {
+			changed = append(changed, id)
+		}
+	}
+	if len(changed) == 0 {
+		changed = all
+	}
+	for _, id := range changed {
+		err := a.sms.SetNumber(me.ID, id, r.FormValue("phone-"+id),
+			r.FormValue("channel-"+id))
+		if err == nil {
+			continue
+		}
+		// Whose number it was; SetNumber has said yes to nobody
+		// who is not yours, so a name here gives nothing away.
+		if id != me.ID && !errors.Is(err, errNotYours) {
+			err = fmt.Errorf("%s: %w", a.sms.name(id), err)
+		}
+		fail(w, r, "/you", err)
+		return
+	}
+	fail(w, r, "/you", nil)
 }
 
 // smsLine is a text in or out, as the outbox page shows it.

@@ -1,17 +1,19 @@
-{{/* The screens, put together from kjernekraft's own parts and in its
-     order: the header; a greeting (h1) with one briefing sentence; lists
-     (.content-section > .timeliste) of rows that carry the clock mark;
-     a side column; and the dock along the bottom, where you act on the
-     row you picked. A new event is a sentence (.setningsskjema), as a
-     new class is in kjernekraft. Lists on an event are tabs (.faner).
+{{/* The screens, put together from kjernekraft's own parts: the header;
+     a greeting (h1) with one briefing sentence; lists (.timeliste) of
+     rows that carry the clock mark. They stand in tiles on one grid
+     (ruter.css, docs/wireframes/LAYOUT.md), and .rute-fot is a
+     screen's main button or two: the foot on a phone, under the head
+     when it is wide. A new event is a sentence (.setningsskjema), as
+     a new class is in kjernekraft. Lists on an event are tabs
+     (.faner), and so is a choice between a few things.
 
      HTMX the kjernekraft way:
      - Only the header boosts whole pages (hx-target="main"). The rest
        name their own target, since hx-target is inherited.
-     - A row asks the server for the dock: hx-get="/dokk/{key}".
-     - An answer in the dock comes back as the dock, with HX-Trigger:
-       svar. Every region that says something about answers listens
-       for "svar from:body" and fetches itself again.
+     - A row on your week asks for the Answer tile: hx-get="/svar/{key}".
+     - An answer in it comes back as the tile, with "svar" sent after
+       the swap. Every region that says something about answers
+       listens for "svar from:body" and fetches itself again.
      - No <script> here. The few lines below are what dokk.js measures
        in kjernekraft.
 
@@ -39,9 +41,11 @@
 <link rel="preload" href="/static/fonts/UnionGothic-Variable.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/static/fonts/Ubuntu-R.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/css/kjernekraft.css">
+<link rel="stylesheet" href="/static/samskipnad/ruter.css">
 <script src="/static/js/kjernekraft.js" defer></script>
 <script src="/static/samskipnad/passkey.js" defer></script>
 <script src="/static/samskipnad/seksjon.js" defer></script>
+<script src="/static/samskipnad/kopi.js" defer></script>
 <style>
 /* kjernekraft measures the open dock in dokk.js and gives the page
    that much air under it (--dokkhogd). Here the server draws the dock,
@@ -50,7 +54,7 @@
 @media (max-width: 48rem) {
   :root:has(#timedokk:not([hidden])) { --dokkhogd: 14rem; }
 }
-/* A row opens the dock, like the mark on it. */
+/* A row fills the Answer tile, like the mark on it. */
 .timerad[hx-get] { cursor: pointer; }
 /* One answer row per person: you, and each child you answer for. */
 .dokkvem { align-self: center; min-width: 4rem;
@@ -81,14 +85,9 @@
 .takav .btn-danger { padding: 0 .6rem; line-height: 1.6; }
 .janei label { margin-right: var(--rom-2); white-space: nowrap; }
 .setningsskjema input[name^="q-"] { min-width: min(16rem, 100%); }
-/* The calendar address to copy, smaller than the button above it. */
-.kalenderadresse { font-size: .8rem; width: 100%; }
 /* A lone button under a note (a new calendar link, new codes). */
 .content-section > form:not([class]) { margin-top: var(--rom-2); }
-/* A chat line: who, what, when; what takes the room between. */
-#pratliste .grupperad { align-items: baseline; gap: var(--rom-2); }
 .pratord { flex: 1; overflow-wrap: anywhere; }
-#prat input[name="body"] { min-width: min(20rem, 100%); }
 /* A text in the outbox (-dev): who and how it went on one line, the
    words under them. */
 .tekstliste .grupperad { flex-wrap: wrap; align-items: baseline;
@@ -97,14 +96,14 @@
 /* A sent event: the title, then when, where to and how it stands. */
 .grupperad.sendt { flex-direction: column; align-items: flex-start;
   gap: var(--rom-1); }
-/* (The board's own rules are in board.css.) */
+/* (The board's own rules are in board.css, a page's .Sheet. It stands
+   inside <main>, so it goes when the header swaps in another page.) */
 /* A poster is shown whole, as it was made: never cropped, filtered
    or tinted. Its width and height keep its room while it loads. */
 .poster { margin: 0 0 var(--rom-4); max-width: 36rem; }
 .poster img { display: block; width: 100%; height: auto; }
 #poster textarea { width: 100%; }
 </style>
-{{with .Sheet}}<link rel="stylesheet" href="{{.}}">{{end}}
 </head><body>
 {{template "merke_defs"}}
 {{/* The header is kjernekraft's, without the studio's ring mark: the
@@ -120,7 +119,7 @@
 <div class="auth-controls"><a class="user-name" href="/you" data-seksjon="/you"{{if eq .Tab "you"}} aria-current="page"{{end}}>{{.Me.Name}}</a></div>
 {{else}}<div class="auth-controls"><button type="button" class="btn" data-passkey="signin">Sign in</button><p class="fylgja" role="status"></p></div>{{end}}
 </div></header>
-<main>{{end}}
+<main>{{with .Sheet}}<link rel="stylesheet" href="{{.}}">{{end}}{{end}}
 
 {{define "foot"}}</main>
 <footer class="botnlina"><div class="botninnhald">
@@ -209,9 +208,11 @@
 {{end}}
 
 {{/* kjernekraft's components/common/dagmerke.html, comments left out.
-     A button, as there; the row around it asks for the dock. The
-     places mark shows only when there is a limit. */}}
-{{define "dagmerke"}}<button type="button" class="dagmerke{{if .IsToday}} idag{{end}}{{if .Form.Full}} full{{end}}" aria-label="{{.Label}}">
+     On your week it is a button, as there, pressed on the row picked;
+     its id keeps the keyboard on it when the list is drawn again.
+     Elsewhere it is a picture. The places mark shows only when there
+     is a limit. */}}
+{{define "dagmerke"}}{{if eq .Use "pick"}}<button type="button" id="merke-{{.Anchor}}" aria-pressed="{{.On}}"{{else}}<span role="img"{{end}} class="dagmerke{{if .IsToday}} idag{{end}}{{if .Form.Full}} full{{end}}" aria-label="{{.Label}}">
   <span class="merkestabel">
   <svg class="merkelag merkeform" viewBox="{{.Form.ViewBox}}" width="{{.Form.Width}}" height="{{.Form.Height}}" aria-hidden="true" focusable="false">
     <use href="#merkekropp"/>
@@ -237,23 +238,53 @@
     {{- if .Form.Full}}FULL{{else}}{{.Form.Remaining}}{{end -}}
   </span>{{end}}
   </span>
-</button>{{end}}
+{{if eq .Use "pick"}}</button>{{else}}</span>{{end}}{{end}}
 
 {{/* One occurrence as a row: kjernekraft's .timerad.heimerad, with the
-     group's colour as the wing. Picking it opens the dock. */}}
-{{define "rad"}}<article class="timerad heimerad kort {{.Wing}}"{{with .Key}} hx-get="/dokk/{{.}}" hx-target="#timedokk" hx-select="#timedokk" hx-swap="outerHTML"{{end}}>
+     group's colour as the wing. Use says what picking it does: "pick"
+     fills the Answer tile, "link" opens the event. */}}
+{{define "rad"}}<article class="timerad heimerad kort {{.Wing}}"{{if eq .Use "pick"}} hx-get="/svar/{{.Key}}" hx-target="#svar" hx-select="#svar" hx-swap="outerHTML"{{end}}>
 <div class="timekva">
-<h3 class="timetittel">{{.Title}} <span class="lengd">{{.Length}}</span></h3>
+<h3 class="timetittel">{{if eq .Use "link"}}<a href="/e/{{.Key}}">{{.Title}}</a>{{else}}{{.Title}}{{end}} <span class="lengd">{{.Length}}</span></h3>
 <p class="timekven">{{.Byline}}{{with .Where}} <span class="timerom">{{.}}</span>{{end}}</p>
+{{with .State}}<p class="timestoda{{if $.Asks}} spor{{end}}">{{.}}</p>{{end}}
 </div>
 {{template "dagmerke" .}}
 </article>{{end}}
 
 {{define "lukk"}}<button type="button" class="btn dokklukk" aria-label="Close" hx-get="/dokk/" hx-target="#timedokk" hx-select="#timedokk" hx-swap="outerHTML">&times;</button>{{end}}
 
+{{/* The switches: one line per person you answer for, on your week and
+     on the event's page. Page says which, and To what comes back. */}}
+{{define "svarlinjer"}}{{range .C.Rows}}<form class="svarlinje" method="post" action="/answer" hx-post="/answer" hx-target="{{$.To}}" hx-select="{{$.To}}" hx-swap="outerHTML">
+{{template "csrf" $.CSRF}}
+<input type="hidden" name="event" value="{{$.C.UID}}">
+<input type="hidden" name="rid" value="{{$.C.RID}}">
+<input type="hidden" name="for" value="{{.Who.ID}}">
+<input type="hidden" name="back" value="/e/{{$.C.Key}}">
+<input type="hidden" name="page" value="{{$.Page}}">
+{{if gt (len $.C.Rows) 1}}<span class="svarnamn">{{if .Self}}You{{else}}{{.Who.Name}}{{end}}</span>{{end}}
+<span class="faner brytar">{{range .Switch}}<button class="fane" name="status" value="{{.Status}}" aria-pressed="{{.Pressed}}">{{.Label}}</button>{{end}}</span>
+</form>{{end}}{{end}}
+
+{{/* The Answer tile on your week: the event picked. On a phone it is a
+     sheet at the foot, shut (.er-framlegg) until you pick a row. The
+     list reads "vald" to know which row to mark. */}}
+{{define "svarrute"}}<section class="rute rute-svar{{if .Idle}} er-framlegg{{end}}" id="svar">
+{{with .C}}<h2 class="section-title" lang="no">{{.Title}}</h2>
+<input type="hidden" name="vald" value="{{.Key}}">
+<p class="svarnaar">{{.Date}} · {{if .Until}}{{.Clock}} – {{.Until}} · {{.UntilClock}}{{else}}{{.Time}}{{end}}{{with .Where}} <span lang="no">{{.}}</span>{{end}}</p>
+{{template "svarlinjer" (dict "C" . "CSRF" $.CSRF "Page" "week" "To" "#svar")}}
+{{if $.Note.Msg}}{{template "fylgja" $.Note}}{{end}}
+<ul class="gruppeliste"><li class="grupperad lenkjerad"><span class="gruppenamn"><a href="/e/{{.Key}}#lister">Who's coming</a></span> <span class="gruppetal">{{$.Sum}}</span></li></ul>
+<p class="knappar"><a class="btn" href="/e/{{.Key}}">Open the event</a></p>
+<button type="button" class="btn dokklukk svarlukk" aria-label="Close" hx-get="/svar/{{.Key}}?shut=1" hx-target="#svar" hx-select="#svar" hx-swap="outerHTML">&times;</button>{{end}}
+</section>{{end}}
+
 {{/* kjernekraft's dock (week-grid.html, "timedokk"), drawn by the
-     server with what dokk.js would have filled in. Each person you
-     answer for gets a row of buttons; the cross closes it. */}}
+     server with what dokk.js would have filled in, for a visitor who
+     may answer (board.go). Each person you answer for gets a row of
+     buttons; the cross closes it. */}}
 {{define "dokk"}}<aside class="dokk" id="timedokk"{{if not .Open}} hidden{{end}} aria-live="polite">
 {{- if .Open}}{{with .C}}
 <div class="dokkinnhald">
@@ -314,39 +345,44 @@ room for <input type="number" name="max" class="felt felt-tal" min="1" placehold
 <p class="fylgja{{if .Err}} gale{{end}}" role="status">{{.Err}}</p>
 </form>{{end}}
 
+{{/* Your week: the head, one list, the Answer tile for the row picked,
+     your groups. The list fetches itself again when an answer is given
+     ("svar") and when a row is picked ("vald"), and takes the head's
+     briefing along. */}}
 {{define "week"}}{{template "head" .}}
-<div class="heimeoppsett">
-<div class="heimespalte" id="heimesvar" hx-get="{{.Self}}" hx-trigger="svar from:body" hx-target="this" hx-select="#heimesvar" hx-swap="outerHTML">
-<div class="heimehovud">
+<div class="ruter ruter-vike">
+<div class="spalte spalte-h">
+<section class="rute rute-hovud" id="vikehovud">
 <h1 class="page-title">{{.Hello}}</h1>
 <p class="briefing">
 {{- with .Next}}Next is <span class="ord">{{.Title}}</span>, {{.Date}} at <b class="tal">{{.Clock}}</b>.{{else}}Nothing planned this week.{{end}}
 {{- with .Missing}} You have <b class="tal">{{.}}</b> {{if eq . 1}}answer{{else}}answers{{end}} to give.{{end -}}
 </p>
-</div>
 {{template "err" .}}
-{{range .Sections}}<div class="content-section">
+</section>
+</div>
+<div class="spalte spalte-a" id="vikeliste" hx-get="/" hx-trigger="svar from:body, vald from:body" hx-include="#svar [name='vald']" hx-target="this" hx-select="#vikeliste" hx-select-oob="#vikehovud" hx-swap="outerHTML">
+{{range .Sections}}<section class="rute">
 <h2 class="section-title">{{.Title}}</h2>
 <div class="timeliste">{{range .Rows}}{{template "rad" .}}{{end}}</div>
-</div>{{end}}
+</section>{{end}}
 </div>
-<div class="heimespalte heimespalte-sida">
-<div class="content-section">
+<div class="spalte spalte-b">
+{{with .Tile}}{{template "svarrute" .}}{{end}}
+</div>
+<div class="spalte spalte-c">
+<section class="rute">
 <h2 class="section-title">Your groups</h2>
 {{with .Groups}}{{template "gruppeliste" .}}{{else}}<p class="no-data">No groups yet.</p>{{end}}
-<p><a class="btn" href="/?start=1">Start a group</a></p>
-</div>
-{{if not .Passkeys}}<div class="content-section">
+<p class="knappar"><a class="btn" href="/?start=1">Start a group</a></p>
+</section>
+{{if not .Passkeys}}<section class="rute">
 <h2 class="section-title">Your passkey</h2>
-<div class="notat">
-<p class="merknad">Only this browser knows you.</p>
-<p><button type="button" class="btn" data-passkey="add">Make a passkey</button></p>
+<p class="knappar"><button type="button" class="btn" data-passkey="add">Make a passkey</button></p>
 <p class="fylgja" id="passkeysvar" role="status"></p>
+</section>{{end}}
 </div>
-</div>{{end}}
 </div>
-</div>
-{{template "dokk" .Dock}}
 {{template "foot" .}}{{end}}
 
 {{define "groups"}}{{template "head" .}}
@@ -363,110 +399,170 @@ room for <input type="number" name="max" class="felt felt-tal" min="1" placehold
 <div class="heimespalte heimespalte-sida">
 <div class="content-section">
 <h2 class="section-title">Start a group</h2>
-<p>For a team, a class or a society. You get a link to send to the others.</p>
 <p><a class="btn" href="/?start=1">Start a group</a></p>
 </div>
 </div>
 </div>
 {{template "foot" .}}{{end}}
 
+{{/* A group, for those in it. a: what's coming up, and who. b: its
+     board, running it, its calendar. c: the chat, which on a phone is
+     a row that opens /g/{gid}?chat. What an organizer sets is on the
+     Run page. */}}
 {{define "group"}}{{template "head" .}}
-<div class="heimeoppsett">
-<div class="heimespalte">
-<div class="heimespalte" id="gruppesvar" hx-get="{{.Self}}" hx-trigger="svar from:body" hx-target="this" hx-select="#gruppesvar" hx-swap="outerHTML">
-<div class="heimehovud">
+<div class="ruter ruter-gruppe">
+<div class="spalte spalte-h">
+<section class="rute rute-hovud">
 <h1 class="page-title" lang="no">{{.G.Name}}</h1>
 <p class="briefing"><b class="tal">{{len .People}}</b> {{if eq (len .People) 1}}person{{else}}people{{end}}.
 {{- with .Next}} Next is <span class="ord">{{.Title}}</span>, {{.Date}} at <b class="tal">{{.Clock}}</b>.{{end}}
 {{- if .Organizer}} You run it.{{end}}</p>
-</div>
 {{template "err" .}}
-<div class="content-section">
+</section>
+{{if .Organizer}}<div class="rute rute-fot">
+<a class="btn-primary" href="/create?g={{.G.ID}}">New event</a>
+{{if .G.Invite}}<a class="btn" href="/g/{{.G.ID}}/run#invite">Invite</a>{{end}}
+</div>{{end}}
+</div>
+<div class="spalte spalte-a">
+<section class="rute">
 <h2 class="section-title">Coming up</h2>
 {{with .Rows}}<div class="timeliste">{{range .}}{{template "rad" .}}{{end}}</div>{{else}}<p class="no-data">Nothing planned.</p>{{end}}
-</div>
-</div>
-{{with .Chat}}{{template "prat" .}}{{end}}
-{{with .Form}}<div class="content-section">
-<h2 class="section-title">New event</h2>
-{{template "nyhending" .}}
-</div>{{end}}
-</div>
-<div class="heimespalte heimespalte-sida">
-{{if and .Organizer .G.Invite}}<div class="content-section">
-<h2 class="section-title">Invite</h2>
-<div class="notat">
-<p class="merknad opplysing">Anyone with this link can join. Paste it in the group's chat.</p>
-<input type="text" readonly value="{{.Link}}" aria-label="Invite link">
-</div>
-</div>{{end}}
-{{with .Feed}}<div class="content-section">
-<h2 class="section-title">Calendar</h2>
-<div class="notat">
-<p class="merknad opplysing">All the group's events, in your phone's calendar. Anyone with the link can read them.</p>
-</div>
-{{template "kalenderlenkje" .}}
-{{if $.Organizer}}<form method="post" action="/g/{{$.G.ID}}/ical">{{template "csrf" $.CSRF}}<button class="btn">New link</button></form>
-<p class="merknad">A new link stops the old one working, for everyone.</p>{{end}}
-</div>{{end}}
-{{with .Remind}}<div class="content-section">
-<h2 class="section-title">Reminders</h2>
-{{template "paaminning" .}}
-</div>{{end}}
-{{if or .Organizer .G.Board}}<div class="content-section" id="tavle">
-<h2 class="section-title">Public board</h2>
-<div class="notat">
-{{if .G.Board}}<p class="merknad opplysing">Anyone with the link sees the group's public events, signed in or not. Private events and the names of people coming stay hidden.</p>
-<p><a href="/board/{{.G.ID}}">{{.BoardLink}}</a></p>
-<p class="merknad">Anyone signed in with a passkey can send an event to it. It shows once one of you approves it.</p>
-{{if .Organizer}}<p><a class="btn{{if .Waiting}}-primary{{end}}" href="/board/{{.G.ID}}/queue">{{if .Waiting}}{{.Waiting}} waiting for an answer{{else}}Sent events{{end}}</a></p>{{end}}
-{{else}}<p class="merknad opplysing">Off. Turned on, the group's public events are on a page anyone can open, signed in or not. Private events and the names of people coming stay hidden.</p>{{end}}
-</div>
-{{if .Organizer}}<form method="post" action="/g/{{.G.ID}}/board">{{template "csrf" .CSRF}}
-{{if .G.Board}}<button class="btn">Close the board</button>{{else}}<input type="hidden" name="board" value="on"><button class="btn">Open the board</button>{{end}}</form>{{end}}
-</div>{{end}}
-<div class="content-section">
+</section>
+<section class="rute rute-folk">
 <h2 class="section-title">People</h2>
-{{with .People}}{{template "folk" .}}{{else}}<p class="no-data">Nobody yet. Send the link.</p>{{end}}
+{{with .People}}{{template "folk" .}}{{else}}<p class="no-data">Nobody yet.</p>{{end}}
+</section>
 </div>
-</div>
-</div>
-{{template "dokk" .Dock}}
-{{template "foot" .}}{{end}}
-
-{{/* A group's public board (board.go): its public events for the
-     week, day by day, for anyone. */}}
-{{define "board"}}{{template "head" .}}
-<div class="board">
-<div class="heimehovud">
-<h1 class="page-title" lang="no">{{.G.Name}}</h1>
-<p class="briefing">{{with .G.Description}}<span lang="no">{{.}}</span> {{end}}What's on, the next seven days.{{if .Member}} <a href="/g/{{.G.ID}}">Your group page</a>.{{end}}</p>
-<p><a class="btn" href="/board/{{.G.ID}}/submit">Send an event</a></p>
-</div>
-{{with .Days}}<div class="wall">{{range .}}
-<section class="wall-day">
-<h2 class="wall-date">{{if .Today}}Today{{else}}{{.Name}}{{end}} <span>{{.Date}}</span></h2>
-<ol class="wall-list">{{range .Cards}}
-<li>{{template "wallcard" .}}</li>{{end}}
-</ol>
+<div class="spalte spalte-b">
+{{if .G.Board}}<section class="rute rute-tavle">
+<h2 class="section-title">Board</h2>
+{{with .Posters}}<div class="plakatar">{{range .}}{{template "wallcard" (dict "C" . "Day" true)}}{{end}}</div>{{else}}<p class="no-data">Nothing public this week.</p>{{end}}
+<p class="knappar"><a class="btn" href="/board/{{.G.ID}}">Open the board</a></p>
 </section>{{end}}
-</div>{{else}}<p class="no-data">Nothing public in the next seven days.</p>{{end}}
-{{with .Cal}}<div class="content-section board-foot">
+{{if .Organizer}}<section class="rute rute-styr">
+<h2 class="section-title">Run the group</h2>
+<ul class="gruppeliste">
+<li class="grupperad lenkjerad"><span class="gruppenamn"><a href="/g/{{.G.ID}}/run">Name and settings</a></span></li>
+<li class="grupperad lenkjerad"><span class="gruppenamn"><a href="/g/{{.G.ID}}/run#board">Public board</a></span> <span class="gruppetal">{{if .G.Board}}On{{else}}Off{{end}}</span></li>
+<li class="grupperad lenkjerad"><span class="gruppenamn"><a href="/g/{{.G.ID}}/run#reminders">Reminders</a></span> <span class="gruppetal">{{.Asks}}</span></li>
+{{if or .G.Board .Waiting}}<li class="grupperad lenkjerad"><span class="gruppenamn"><a href="/board/{{.G.ID}}/queue">Sent to the board</a></span> <span class="gruppetal">{{if .Waiting}}{{.Waiting}} waiting for an answer{{else}}None waiting{{end}}</span></li>{{end}}
+</ul>
+</section>{{end}}
+{{with .Feed}}<section class="rute rute-kalender">
 <h2 class="section-title">Calendar</h2>
-<p class="merknad">Every public event, in your phone's calendar.</p>
 {{template "kalenderlenkje" .}}
+<p class="knappar">{{template "abonner" .}}</p>
+</section>{{end}}
+</div>
+{{with .Chat}}<div class="spalte spalte-c">
+<section class="rute rute-prat">
+{{template "pratrad" (dict "C" . "Href" (print "/g/" $.G.ID "?chat"))}}
+{{template "prat" .}}
+</section>
 </div>{{end}}
 </div>
 {{template "foot" .}}{{end}}
 
-{{/* One event on the wall: its poster whole, or a plain card of
-     words, and when, what and where under it. */}}
-{{define "wallcard"}}<a class="wall-card{{if not .Poster}} wall-text{{end}}" href="/e/{{.Key}}">
-{{with .Poster}}<img src="{{.Src}}" alt="{{.Alt}}"{{with .Srcset}} srcset="{{.}}" sizes="(max-width: 40rem) 100vw, 18rem"{{end}}{{with .Width}} width="{{.}}"{{end}}{{with .Height}} height="{{.}}"{{end}} loading="lazy">{{end}}
-<span class="wall-when"><b>{{.Clock}}</b>{{with .Until}} until {{.}}{{end}}{{if .Cancelled}} · cancelled{{end}}</span>
+{{/* Running a group (rungroup.go): the whole grid is one form, with one
+     Save. "New link" is in it too, and posts elsewhere. */}}
+{{define "rungroup"}}{{template "head" .}}
+{{with .F}}<p class="tilbake"><a href="/g/{{.G.ID}}" lang="no">‹ {{$.Name}}</a></p>
+<form class="ruter ruter-styr" method="post" action="/g/{{.G.ID}}/run">
+{{template "csrf" $.CSRF}}
+<div class="spalte spalte-h">
+<section class="rute rute-hovud">
+<h1 class="page-title">Run the group</h1>
+{{template "err" .}}
+</section>
+<div class="rute rute-fot"><button class="btn-primary">Save changes</button></div>
+</div>
+<div class="spalte spalte-a">
+<section class="rute">
+<h2 class="section-title">About</h2>
+<div class="form-group"><label for="g-name">Name</label>
+<input id="g-name" type="text" name="name" required lang="no" autocomplete="off" value="{{.G.Name}}"></div>
+<div class="form-group"><label for="g-about">What it is</label>
+<textarea id="g-about" name="description" rows="3" lang="no">{{.G.Description}}</textarea></div>
+</section>
+{{with .Feed}}<section class="rute rute-sist" id="calendar">
+<h2 class="section-title">Calendar</h2>
+{{template "kalenderlenkje" .}}
+<p class="knappar"><button class="btn" formaction="/g/{{$.F.G.ID}}/ical" formnovalidate>New link</button></p>
+</section>{{end}}
+</div>
+<div class="spalte spalte-b">
+<section class="rute">
+<h2 class="section-title" id="t-mode">Taking part</h2>
+<div class="faner brytar" role="radiogroup" aria-labelledby="t-mode">{{range $.Modes}}<label class="fane"><input type="radio" name="mode" value="{{.Mode}}"{{if eq .Mode $.F.Mode}} checked{{end}}>{{.Short}}</label>{{end}}</div>
+</section>
+{{with .Remind}}<section class="rute rute-seinare" id="reminders">
+<h2 class="section-title">Reminders</h2>
+<div class="form-group"><label for="g-nudge1">Ask again those who have not answered</label>
+<select id="g-nudge1" name="nudge1">{{range .Nudges}}<option value="{{.Step}}"{{if eq .Step $.F.Remind.Nudge1}} selected{{end}}>{{upperFirst .Name}}</option>{{end}}</select></div>
+<div class="form-group"><label for="g-nudge2">And once more</label>
+<select id="g-nudge2" name="nudge2">{{range .Nudges}}<option value="{{.Step}}"{{if eq .Step $.F.Remind.Nudge2}} selected{{end}}>{{upperFirst .Name}}</option>{{end}}</select></div>
+<div class="form-group"><label for="g-remind">Remind those coming</label>
+<select id="g-remind" name="remind">{{range .Ahead}}<option value="{{.Step}}"{{if eq .Step $.F.Remind.Remind}} selected{{end}}>{{upperFirst .Name}}</option>{{end}}</select></div>
+</section>{{end}}
+</div>
+<div class="spalte spalte-c">
+{{with .Invite}}<section class="rute" id="invite">
+<h2 class="section-title">Invite link</h2>
+<div class="kopirad"><input type="text" readonly value="{{.}}" aria-label="Invite link"><button type="button" class="btn" data-kopi>Copy</button></div>
+</section>{{end}}
+<section class="rute" id="board">
+<h2 class="section-title" id="t-board">Public board</h2>
+<div class="faner brytar" role="radiogroup" aria-labelledby="t-board"><label class="fane"><input type="radio" name="board" value="off"{{if not .G.Board}} checked{{end}}>Off</label><label class="fane"><input type="radio" name="board" value="on"{{if .G.Board}} checked{{end}}>On</label></div>
+</section>
+</div>
+</form>{{end}}
+{{template "foot" .}}{{end}}
+
+{{/* A group's public board (board.go): its public events for the week,
+     for anyone. The list has a tile a day; the wall has the posters. */}}
+{{define "board"}}{{template "head" .}}
+{{if .Member}}<p class="tilbake"><a href="/g/{{.G.ID}}">‹ Your group</a></p>{{end}}
+<div class="ruter ruter-tavle">
+<div class="spalte spalte-h">
+<section class="rute rute-hovud">
+<h1 class="page-title" lang="no">{{.G.Name}}</h1>
+{{with .G.Description}}<p class="briefing" lang="no">{{.}}</p>{{end}}
+</section>
+<div class="rute rute-fot">
+{{with .Cal}}<a class="btn-primary" href="{{.Webcal}}">Subscribe</a>{{end}}
+<a class="btn" href="/board/{{.G.ID}}/submit">Send an event</a></div>
+</div>
+<section class="rute rute-syn" hx-boost="true" hx-target="main" hx-select="main" hx-swap="outerHTML show:none">
+<nav class="faner brytar" aria-label="View">{{range .Views}}<a class="fane" href="{{.Href}}"{{if .On}} aria-current="page"{{end}}>{{.Name}}</a>{{end}}</nav>
+{{with .Chips}}<nav class="faner dagval" aria-label="Day">{{range .}}<a class="fane" href="{{.Href}}"{{if .On}} aria-current="page"{{end}}>{{.Name}}</a>{{end}}</nav>{{end}}
+</section>
+{{if not .Days}}<p class="no-data rute-vegg">Nothing public in the next seven days.</p>
+{{else if .Posters}}<div class="rute rute-vegg"><div class="wall">{{range .Days}}{{range .Cards}}
+{{template "wallcard" (dict "C" . "Day" true)}}{{end}}{{end}}
+</div></div>
+{{else}}{{range .Days}}<section class="rute">
+<h2 class="section-title">{{if .Today}}Today{{else}}{{.Name}} {{.Date}}{{end}}</h2>
+<ol class="wall-list">{{range .Cards}}
+<li>{{template "wallcard" (dict "C" . "Small" true)}}</li>{{end}}
+</ol>
+</section>{{end}}{{end}}
+{{with .Cal}}<section class="rute rute-kalender">
+<h2 class="section-title">Calendar</h2>
+{{template "kalenderlenkje" .}}
+</section>{{end}}
+</div>
+{{template "foot" .}}{{end}}
+
+{{/* One event on a board (C): its poster whole, or a plain card of
+     words, and when, what and where. Day says the day too, where no
+     heading does; Small is the list's little poster. */}}
+{{define "wallcard"}}{{$small := .Small}}{{$day := .Day}}{{with .C}}<a class="wall-card{{if not .Poster}} wall-text{{end}}" href="/e/{{.Key}}">
+{{with .Poster}}<img src="{{.Src}}" alt="{{.Alt}}"{{with .Srcset}} srcset="{{.}}" sizes="{{if $small}}5.5rem{{else}}(max-width: 40rem) 50vw, 18rem{{end}}"{{end}}{{with .Width}} width="{{.}}"{{end}}{{with .Height}} height="{{.}}"{{end}} loading="lazy">{{end}}
+<span class="wall-ord"><span class="wall-when">{{if $day}}{{.Day}} {{end}}<b>{{.Clock}}</b>{{with .Until}} until {{.}}{{end}}{{if .Cancelled}} · cancelled{{end}}</span>
 <span class="wall-title" lang="no">{{.Title}}</span>
-{{with .Where}}<span class="wall-where" lang="no">{{.}}</span>{{end}}
-</a>{{end}}
+{{with .Where}}<span class="wall-where" lang="no">{{.}}</span>{{end}}</span>
+</a>{{end}}{{end}}
 
 {{/* One event on a board, for a visitor: what, when, where, the
      papers. No names of people coming. */}}
@@ -510,10 +606,10 @@ room for <input type="number" name="max" class="felt felt-tal" min="1" placehold
 <div class="heimespalte">
 <div class="heimehovud">
 <h1 class="page-title">Send an event</h1>
-<p class="briefing">To the board of <a href="/board/{{.G.ID}}" lang="no">{{.G.Name}}</a>. It shows there once one of the board's organizers approves it. You see where it stands on <a href="/you#submissions">your page</a>.</p>
+<p class="briefing">To the board of <a href="/board/{{.G.ID}}" lang="no">{{.G.Name}}</a>.</p>
 </div>
-{{if not .SignedIn}}<p class="merknad opplysing">Sign in with your passkey first: <b>Sign in</b>, at the top.</p>
-{{else if not .CanSend}}<p class="merknad opplysing">Make a passkey first, on <a href="/you">your page</a>. Events are sent by people with one.</p>
+{{if not .SignedIn}}<p class="merknad opplysing">Sign in first.</p>
+{{else if not .CanSend}}<p class="merknad opplysing">Make a passkey first, on <a href="/you">your page</a>.</p>
 {{else}}<form class="sendeskjema" method="post" enctype="multipart/form-data" action="/board/{{.G.ID}}/submit">
 {{template "csrf" .CSRF}}
 {{with .Err}}<p class="svar gale" role="alert">{{.}}</p>{{end}}
@@ -532,9 +628,8 @@ room for <input type="number" name="max" class="felt felt-tal" min="1" placehold
 <div class="form-group"><label for="s-desc">About it</label>
 <textarea id="s-desc" name="description" rows="5" maxlength="6000">{{.Desc}}</textarea></div>
 <div class="form-group"><label for="s-file">Poster</label>
-<input id="s-file" type="file" name="file" accept="image/jpeg,image/png,image/gif">
-<p class="merknad">JPEG, PNG or GIF, up to 10 MB. Optional.</p></div>
-<div class="form-group"><label for="s-alt">What the poster shows, in words, for people who cannot see it</label>
+<input id="s-file" type="file" name="file" accept="image/jpeg,image/png,image/gif"></div>
+<div class="form-group"><label for="s-alt">What the poster shows</label>
 <textarea id="s-alt" name="alt" rows="3" maxlength="1000">{{.Alt}}</textarea></div>
 <p><button class="btn-primary">Send to the organizers</button></p>
 </form>{{end}}
@@ -577,70 +672,60 @@ room for <input type="number" name="max" class="felt felt-tal" min="1" placehold
 <div class="heimespalte">
 <div class="heimehovud">
 <h1 class="page-title">New event</h1>
-<p class="briefing">Say it as a sentence. Everyone in the group sees it at once.</p>
 </div>
 {{template "nyhending" .Form}}
 </div>
 </div>
 {{template "foot" .}}{{end}}
 
-{{/* One event. The main column is for everyone: when and where,
-     the papers, the form, who's coming. The side column is the
-     organizer's: the same things, to change. Every form on the page
-     posts with htmx and gets #hending back. */}}
+{{/* One event, as tiles in three columns (ruter.css,
+     docs/wireframes/LAYOUT.md). a: the head, where, papers, the form,
+     then the organizer's tiles. b: your answers, a switch per person,
+     and who's coming. c: the chat. On a phone the columns melt into
+     one, the answers become the foot of the screen, and the chat a
+     row that opens /e/{key}?chat. Every form on the page posts with
+     htmx and gets #hending back. */}}
 {{define "event"}}{{template "head" .}}
-<div class="heimeoppsett" id="hending" hx-get="{{.Self}}" hx-trigger="svar from:body" hx-target="this" hx-select="#hending" hx-swap="outerHTML">
-<div class="heimespalte">
-{{with .C}}<div class="heimehovud">
+<div class="ruter ruter-hending" id="hending" hx-get="{{.Self}}" hx-trigger="svar from:body" hx-target="this" hx-select="#hending" hx-swap="outerHTML">
+<div class="spalte spalte-a">
+{{with .C}}<section class="rute rute-hovud">
 <h1 class="page-title" lang="no">{{.Title}}</h1>
 <p class="briefing"><span class="ord">{{.Date}}</span> at <b class="tal">{{.Clock}}</b>{{with .Until}} until <span class="ord">{{.}}</span> at <b class="tal">{{$.C.UntilClock}}</b>{{end}}{{with .Where}} in <span class="ord">{{.}}</span>{{end}}, for <a href="/g/{{.Group.ID}}">{{.Group.Name}}</a>. {{$.Summary}}.</p>
-</div>
 {{with $.Poster}}{{template "poster" .}}{{end}}
-{{with .Desc}}<p>{{.}}</p>{{end}}{{end}}
-{{template "err" .}}
-{{with .Place}}{{if .Any}}<div class="content-section">
+{{with .Desc}}<p lang="no">{{.}}</p>{{end}}
+{{template "err" $}}
+<p class="knappar"><a class="btn" href="/ics/{{$.Key}}" download>Add to calendar</a></p>
+</section>{{end}}
+{{with .Place}}{{if .Any}}<section class="rute">
 <h2 class="section-title">Where</h2>
-<div class="notat stad">
 {{with .Name}}<p class="stadnamn">{{.}}</p>{{end}}
-{{with .Address}}<p class="merknad">{{.}}</p>{{end}}
+{{with .Address}}<p>{{.}}</p>{{end}}
 {{if .Pin}}<p><code class="koordinatar">{{.Lat}}, {{.Lon}}</code></p>
-<p class="stadlenker"><a class="btn" href="{{.OSM}}" target="_blank" rel="noopener">OpenStreetMap</a> <a class="btn" href="{{.Geo}}">Map app</a></p>{{end}}
-</div>
-</div>{{end}}{{end}}
-{{with .Papers}}<div class="content-section">
+<p class="knappar"><a class="btn" href="{{.OSM}}" target="_blank" rel="noopener">OpenStreetMap</a> <a class="btn" href="{{.Geo}}">Map app</a></p>{{end}}
+</section>{{end}}{{end}}
+{{with .Papers}}<section class="rute">
 <h2 class="section-title">Papers</h2>
 <ul class="gruppeliste">{{range .}}
 <li class="grupperad"><span class="gruppenamn"><a href="{{.Href}}" target="_blank">{{.Title}}</a></span> <span class="gruppetal">{{.Kind}}, {{.Size}}</span></li>{{end}}
 </ul>
-</div>{{end}}
-{{with .Forms}}<div class="content-section">
+</section>{{end}}
+{{with .Forms}}<section class="rute">
 <h2 class="section-title">Form</h2>
 {{range .}}{{template "svarskjema" (dict "F" . "Key" $.Key "Many" (gt (len $.Forms) 1) "CSRF" $.CSRF)}}{{end}}
-</div>{{end}}
-<div class="content-section" id="lister">
-<nav class="faner" aria-label="Lists" hx-boost="true" hx-target="#lister" hx-select="#lister" hx-swap="outerHTML show:none">
-{{range .Tabs}}<a class="fane" id="lister-{{.Key}}" href="{{.Href}}"{{if .On}} aria-current="page"{{end}}>{{.Name}} {{.N}}</a>{{end}}
-</nav>
-{{with .List}}{{template "folk" .}}{{else}}<p class="no-data">Nobody here yet.</p>{{end}}
-</div>
-{{with .Chat}}{{template "prat" .}}{{end}}
-<p><a class="btn" href="/ics/{{.Key}}" download>Add to calendar</a></p>
-</div>
-{{with .Edit}}<div class="heimespalte heimespalte-sida">
-<div class="content-section">
+</section>{{end}}
+{{with .Edit}}<section class="rute rute-styr">
 <h2 class="section-title">Poster</h2>
 <form class="setningsskjema" id="poster" method="post" enctype="multipart/form-data" action="/poster/{{$.Key}}" hx-post="/poster/{{$.Key}}" hx-encoding="multipart/form-data" hx-target="#hending" hx-select="#hending" hx-swap="outerHTML">
 {{template "csrf" $.CSRF}}
 <p class="setning"><input type="file" name="file" class="felt" accept="image/jpeg,image/png,image/gif" aria-label="{{if $.Poster}}A new picture{{else}}Picture{{end}}"{{if not $.Poster}} required{{end}}></p>
-<p class="setning"><label for="poster-alt">What it shows, in words, for people who cannot see it:</label>
+<p class="setning"><label for="poster-alt">What it shows</label>
 <textarea id="poster-alt" name="alt" class="felt" rows="3" maxlength="1000" required>{{with $.Poster}}{{.Alt}}{{end}}</textarea></p>
 <p class="setning"><button class="btn">{{if $.Poster}}Save{{else}}Add{{end}}</button></p>
-<p class="merknad">JPEG, PNG or GIF, up to 10 MB.</p>
 {{template "fylgja" (index .Notes "poster")}}
 </form>
 {{if $.Poster}}<form method="post" action="/poster/{{$.Key}}" hx-post="/poster/{{$.Key}}" hx-target="#hending" hx-select="#hending" hx-swap="outerHTML">{{template "csrf" $.CSRF}}<input type="hidden" name="remove" value="1"><button class="btn">Take the poster off</button></form>{{end}}
-</div>
-<div class="content-section">
+</section>
+<section class="rute rute-styr">
 <h2 class="section-title">Place</h2>
 <form class="setningsskjema" id="stad" method="post" action="/where/{{$.Key}}" hx-post="/where/{{$.Key}}" hx-target="#hending" hx-select="#hending" hx-swap="outerHTML">
 {{template "csrf" $.CSRF}}
@@ -650,9 +735,9 @@ room for <input type="number" name="max" class="felt felt-tal" min="1" placehold
 <button class="btn">Save</button></p>
 {{template "fylgja" (index .Notes "stad")}}
 </form>
-</div>
-<div class="content-section">
-<h2 class="section-title">Papers</h2>
+</section>
+<section class="rute rute-styr">
+<h2 class="section-title">Papers to hand out</h2>
 {{with .Papers}}<ul class="gruppeliste">{{range .}}
 <li class="grupperad"><span class="gruppenamn">{{.Title}}</span>{{template "takav" (dict "Do" "/papers/" "Key" $.Key "Value" .Href "Name" .Title "CSRF" $.CSRF)}}</li>{{end}}
 </ul>{{end}}
@@ -663,9 +748,9 @@ called <input type="text" name="title" class="felt" placeholder="Consent form" a
 <button class="btn">Add</button></p>
 {{template "fylgja" (index .Notes "papir")}}
 </form>
-</div>
-<div class="content-section">
-<h2 class="section-title">Form</h2>
+</section>
+<section class="rute rute-styr">
+<h2 class="section-title">Questions to ask</h2>
 {{with .Questions}}<ul class="gruppeliste">{{range .}}
 <li class="grupperad"><span class="gruppenamn">{{.Text}}</span> <span class="gruppetal">{{if eq .Kind "yesno"}}yes or no{{else}}in words{{end}}, {{if eq .When "during"}}on the day{{else}}before{{end}}</span>{{template "takav" (dict "Do" "/ask/" "Key" $.Key "Value" .ID "Name" .Text "CSRF" $.CSRF)}}</li>{{end}}
 </ul>{{end}}
@@ -677,36 +762,66 @@ called <input type="text" name="title" class="felt" placeholder="Consent form" a
 <button class="btn">Ask</button></p>
 {{template "fylgja" (index .Notes "sporsmal")}}
 </form>
-</div>
-<div class="content-section">
+</section>
+<section class="rute rute-styr">
 <h2 class="section-title">Reminders</h2>
 {{template "paaminning" .Remind}}
-</div>
-{{with $.Answers}}<div class="content-section">
-<h2 class="section-title">Answers</h2>
+</section>
+{{with $.Answers}}<section class="rute rute-styr">
+<h2 class="section-title">Answers to the questions</h2>
 <ul class="gruppeliste">{{range .}}
 <li class="grupperad svarrad"><span class="gruppenamn">{{.Who.Name}}</span>
 <span class="gruppetal">{{range $i, $l := .Lines}}{{if $i}} · {{end}}{{$l.Q.Text}} <b>{{$l.Value}}</b>{{end}}</span></li>{{end}}
 </ul>
-</div>{{end}}
+</section>{{end}}{{end}}
+</div>
+<div class="spalte spalte-b">
+{{with .C}}{{with .Rows}}<section class="rute rute-svar">
+<h2 class="section-title">{{if gt (len .) 1}}Your answers{{else}}Your answer{{end}}</h2>
+{{template "svarlinjer" (dict "C" $.C "CSRF" $.CSRF "Page" "event" "To" "#hending")}}
+{{template "fylgja" $.SvarNote}}
+</section>{{end}}{{end}}
+<section class="rute rute-folk" id="lister">
+<h2 class="section-title">Who's coming</h2>
+{{if gt (len .Tabs) 1}}<nav class="faner" aria-label="Lists" hx-boost="true" hx-target="#lister" hx-select="#lister" hx-swap="outerHTML show:none">
+{{range .Tabs}}<a class="fane" id="lister-{{.Key}}" href="{{.Href}}"{{if .On}} aria-current="page"{{end}}>{{.Name}} {{.N}}</a>{{end}}
+</nav>{{end}}
+{{with .List}}{{template "folk" .}}{{else}}<p class="no-data">Nobody here yet.</p>{{end}}
+</section>
+</div>
+{{with .Chat}}<div class="spalte spalte-c">
+<section class="rute rute-prat">
+{{template "pratrad" (dict "C" . "Href" (print "/e/" $.Key "?chat"))}}
+{{template "prat" .}}
+</section>
 </div>{{end}}
 </div>
-{{template "dokk" .Dock}}
+{{template "foot" .}}{{end}}
+
+{{/* The chat as one row, on a phone: the last thing said. It opens the
+     chat's own page. */}}
+{{define "pratrad"}}<a class="prat-rad" href="{{.Href}}"><b>Chat</b><span class="prat-sist" lang="no">{{with .C.Latest}}{{.Name}}: {{.Body}}{{else}}Nothing said yet.{{end}}</span><span aria-hidden="true">›</span></a>{{end}}
+
+{{/* The chat alone, on a phone: /e/{key}?chat and /g/{gid}?chat. */}}
+{{define "pratside"}}{{template "head" .}}
+<div class="pratside">
+<p class="tilbake"><a href="{{.Back}}" lang="no">‹ {{.BackTo}}</a></p>
+{{with .Chat}}{{template "prat" .}}{{end}}
+</div>
 {{template "foot" .}}{{end}}
 
 {{define "fylgja"}}<p class="fylgja{{if .Bad}} gale{{end}}" role="status">{{.Msg}}</p>{{end}}
 
-{{/* When people hear again (remindpage.go), as one sentence: on an
-     event's page with htmx, on the group's page as a plain form. */}}
-{{define "paaminning"}}<form class="setningsskjema" id="paaminning" method="post" action="{{.Action}}"{{if .Event}} hx-post="{{.Action}}" hx-target="#hending" hx-select="#hending" hx-swap="outerHTML"{{end}}>
+{{/* When people hear again about one event (remindpage.go), as one
+     sentence. The group's own are fields on its Run page. */}}
+{{define "paaminning"}}<form class="setningsskjema" id="paaminning" method="post" action="{{.Action}}" hx-post="{{.Action}}" hx-target="#hending" hx-select="#hending" hx-swap="outerHTML">
 {{template "csrf" .CSRF}}
 <p class="setning">{{if .Asked}}Ask those who have not answered again
 <select name="nudge1" class="felt" aria-label="First reminder to those who have not answered">{{range .Nudges}}<option value="{{.Step}}"{{if eq .Step $.Nudge1}} selected{{end}}>{{.Name}}</option>{{end}}</select>
 and <select name="nudge2" class="felt" aria-label="Second reminder to those who have not answered">{{range .Nudges}}<option value="{{.Step}}"{{if eq .Step $.Nudge2}} selected{{end}}>{{.Name}}</option>{{end}}</select>,
 and remind{{else}}Remind{{end}} those coming
 <select name="remind" class="felt" aria-label="Reminder to those coming">{{range .Ahead}}<option value="{{.Step}}"{{if eq .Step $.Remind}} selected{{end}}>{{.Name}}</option>{{end}}</select>.
-<button class="btn">Save</button></p>
-<p class="merknad">{{if .Event}}{{if .Own}}This event's own. <button class="btn" name="group" value="1">Use the group's</button>{{else}}The group's, until you change them here.{{end}}{{else}}For every event without its own. By Matrix or text, as each person chose; texts only to those who said yes to them.{{end}}</p>
+<button class="btn">Save</button>{{if .Own}} <button class="btn" name="group" value="1">Use the group's</button>{{end}}</p>
 {{template "fylgja" .Note}}
 </form>{{end}}
 
@@ -714,21 +829,30 @@ and remind{{else}}Remind{{end}} those coming
      again every three seconds and gets 204 until something is new; the
      form stands outside it, so a new line never takes what you are
      typing. Sending brings the whole section back, form emptied. */}}
-{{define "prat"}}<div class="content-section" id="prat">
+{{define "prat"}}<div class="prat" id="prat">
 <h2 class="section-title">Chat</h2>
-{{template "pratliste" .}}
-{{if .CanSay}}<form class="setningsskjema" method="post" action="/chat?e={{.E}}&amp;g={{.G}}" hx-post="/chat?e={{.E}}&amp;g={{.G}}" hx-target="#prat" hx-select="#prat" hx-swap="outerHTML">
+<div class="prat-skjerm"><div class="prat-rull" tabindex="0" role="region" aria-label="Messages">{{template "pratliste" .}}</div></div>
+{{if .CanSay}}<form class="prat-skriv" method="post" action="/chat?e={{.E}}&amp;g={{.G}}" hx-post="/chat?e={{.E}}&amp;g={{.G}}" hx-target="#prat" hx-select="#prat" hx-swap="outerHTML">
 {{template "csrf" .CSRF}}
-<p class="setning"><input type="text" name="body" class="felt" required maxlength="4000" autocomplete="off" placeholder="Say something" aria-label="Message">
-<button class="btn">Send</button></p>
-{{template "fylgja" .Note}}
-</form>{{end}}
+<input type="text" name="body" required maxlength="4000" autocomplete="off" placeholder="Message" aria-label="Message">
+<button class="btn">Send</button>
+</form>
+{{if .Note.Msg}}{{template "fylgja" .Note}}{{end}}{{end}}
 </div>{{end}}
 
+{{/* Lines in runs: one name and face over a person's lines that
+     follow within ten minutes, your own to the right (chat.go). */}}
 {{define "pratliste"}}<div id="pratliste" hx-get="/chat?e={{.E}}&amp;g={{.G}}&amp;after={{.Last}}" hx-trigger="every 3s" hx-target="this" hx-select="#pratliste" hx-swap="outerHTML" aria-live="polite">
-{{with .Lines}}<ul class="gruppeliste">{{range .}}
-<li class="grupperad"><span class="gruppenamn">{{.Name}}</span> <span class="pratord" lang="no">{{.Body}}</span> <span class="gruppetal">{{.When}}{{if .Matrix}} · Matrix{{end}}{{if .SMS}} · SMS{{end}}</span></li>{{end}}
-</ul>{{else}}<p class="no-data">Nothing said yet.</p>{{end}}
+{{with .Runs}}<ol class="prat-runar">{{range .}}
+{{with .Day}}<li class="prat-dag">{{.}}</li>{{end}}
+<li class="prat-run{{if .Mine}} mi{{end}}">
+{{if not .Mine}}<span class="prat-andlet" aria-hidden="true">{{.Initial}}</span>{{end}}
+<div>
+<p class="prat-kven"><b>{{if .Mine}}You{{else}}{{.Name}}{{end}}</b> <time>{{.When}}</time></p>
+{{range .Lines}}<p class="prat-line" lang="no">{{.Body}}{{if .Matrix}} <span class="prat-via">Matrix</span>{{end}}{{if .SMS}} <span class="prat-via">SMS</span>{{end}}</p>{{end}}
+</div>
+</li>{{end}}
+</ol>{{else}}<p class="no-data">Nothing said yet.</p>{{end}}
 </div>{{end}}
 
 {{/* The cross that takes a paper or a question off an event. */}}
@@ -819,7 +943,6 @@ and I'm starting{{else}}I'm starting{{end}}
 <div class="heimespalte">
 <div class="heimehovud">
 <h1 class="page-title">Start a group</h1>
-<p class="briefing">For a team, a class or a society. You get a link to send to the others.</p>
 </div>
 {{template "nygruppe" .}}
 </div>
@@ -863,90 +986,87 @@ and{{end}}
 {{/* Your own page: your passkeys, the children you answer for, and
      signing out. */}}
 {{define "you"}}{{template "head" .}}
-<div class="heimeoppsett">
-<div class="heimespalte">
-<div class="heimehovud">
+<div class="ruter ruter-du">
+<div class="spalte spalte-h">
+<section class="rute rute-hovud">
+<div class="hovudrad">
 <h1 class="page-title" lang="no">{{.Me.Name}}</h1>
-<p class="briefing">{{if .Passkeys}}You have <b class="tal">{{.Passkeys}}</b> {{if eq .Passkeys 1}}passkey{{else}}passkeys{{end}}.{{else}}Only this browser knows you.{{end}}</p>
+<form method="post" action="/signout">{{template "csrf" .CSRF}}<button class="btn">Sign out</button></form>
 </div>
+<p class="briefing">{{if .Passkeys}}You have <b class="tal">{{.Passkeys}}</b> {{if eq .Passkeys 1}}passkey{{else}}passkeys{{end}}.{{else}}No passkey yet.{{end}}</p>
 {{template "err" .}}
-{{if .Back}}<p class="merknad opplysing" role="status">You're back in. Every other browser you were signed in on is signed out. Make a passkey on this device, and new recovery codes.</p>{{end}}
-<div class="content-section">
-<h2 class="section-title">Passkeys</h2>
-<p><button type="button" class="btn" data-passkey="add">Make {{if .Passkeys}}another{{else}}a{{end}} passkey</button></p>
-<p class="fylgja" id="passkeysvar" role="status"></p>
+{{if .Back}}<p class="merknad opplysing" role="status">You're back in. Other browsers are signed out.</p>{{end}}
+</section>
 </div>
-<div class="content-section">
-<h2 class="section-title">Recovery codes</h2>
-<p>{{if .Codes}}You have <b class="tal">{{.Codes}}</b> unused {{if eq .Codes 1}}code{{else}}codes{{end}}.{{else}}You have none.{{end}} If you lose every device with your passkey, a code gets you back in, once.</p>
-<form method="post" action="/you/recovery-codes">{{template "csrf" .CSRF}}<button class="btn">{{if .Codes}}Make new codes{{else}}Make codes{{end}}</button></form>
-{{template "gjenoppretting"}}
-</div>
-{{with .Feed}}<div class="content-section" id="calendar">
-<h2 class="section-title">Your calendar</h2>
-<div class="notat">
-<p class="merknad opplysing">Everything you and your children are on, in your phone's calendar. Anyone with the link can read your calendar.</p>
-</div>
-{{template "kalenderlenkje" .}}
-<form method="post" action="/you/ical">{{template "csrf" $.CSRF}}<button class="btn">New link</button></form>
-<p class="merknad">A new link stops the old one working.</p>
+{{/* Texts (sms.go): a number for you and for each child, and how
+     you want to hear about events, in one form with one Save. A
+     number gets one text asking first; nothing else goes there until
+     it answers JA. */}}
+{{with .Texts}}<div class="spalte spalte-a">
+<div class="rutelag">
+<form class="rute" id="sms" method="post" action="/you/sms">
+<h2 class="section-title">Texts</h2>
+{{template "csrf" $.CSRF}}
+{{with .Number}}<p>From <b>{{.}}</b>.</p>{{end}}
+{{range $i, $p := .People}}<div class="form-group{{if $i}} barn-tekst{{end}}">
+<input type="hidden" name="person" value="{{.Person}}">
+<label for="phone-{{.Person}}">{{.Name}} mobile number</label>
+<input type="tel" id="phone-{{.Person}}" name="phone-{{.Person}}"{{if not $i}} autocomplete="tel"{{end}} value="{{.Phone}}" placeholder="912 34 567">
+<div class="faner brytar" role="radiogroup" aria-label="How questions come: {{.Name}} number">{{range $.Texts.Channels}}<label class="fane"><input type="radio" name="channel-{{$p.Person}}" value="{{.Channel}}"{{if eq .Channel $p.Channel}} checked{{end}}>{{.Name}}</label>{{end}}</div>
+{{if eq .State "asked"}}<p class="fylgja">Waiting for JA from {{.Phone}}.</p>
+{{else if eq .State "on"}}<p class="fylgja">On since {{.Since.Format "2 Jan 2006"}}.</p>
+{{else if eq .State "stopped"}}<p class="fylgja gale">Stopped by STOPP on {{.Since.Format "2 Jan 2006"}}.</p>{{end}}
 </div>{{end}}
-{{if .Sent}}<div class="content-section" id="submissions">
+</form>
+<div class="rute rute-fot"><button class="btn-primary" form="sms">Save changes</button></div>
+</div>
+</div>{{end}}
+<div class="spalte spalte-b">
+{{with .Feed}}<section class="rute" id="calendar">
+<h2 class="section-title">Calendar</h2>
+{{template "kalenderlenkje" .}}
+<form class="knappar" method="post" action="/you/ical">{{template "csrf" $.CSRF}}{{template "abonner" .}}<button class="btn">New link</button></form>
+</section>{{end}}
+{{with .Kids}}<section class="rute rute-seinare">
+<h2 class="section-title">Children</h2>
+{{template "folk" .}}
+</section>{{end}}
+{{if .Sent}}<section class="rute rute-sist" id="submissions">
 <h2 class="section-title">Events you sent</h2>
-{{if .JustSent}}<p class="merknad opplysing" role="status">Sent. The board's organizers see it now; it shows on the board once one of them approves it.</p>{{end}}
+{{if .JustSent}}<p class="merknad opplysing" role="status">Sent. It shows once an organizer approves it.</p>{{end}}
 <ul class="gruppeliste">{{range .Sent}}
 <li class="grupperad sendt"><span class="gruppenamn">{{if .Key}}<a href="/e/{{.Key}}" lang="no">{{.Title}}</a>{{else}}<span lang="no">{{.Title}}</span>{{end}}</span>
 <span class="gruppetal">{{.When}}, to <a href="/board/{{.BoardID}}" lang="no">{{.Board}}</a>. <b>{{.Words}}</b></span></li>{{end}}
 </ul>
-</div>{{end}}
-{{with .Kids}}<div class="content-section">
-<h2 class="section-title">Children you answer for</h2>
-{{template "folk" .}}
-</div>{{end}}
-{{/* Texts (sms.go): a number for you and for each child, and how
-     you want to hear about events. A number gets one text asking
-     first; nothing else goes there until it answers JA. */}}
-{{with .Texts}}<div class="content-section" id="sms">
-<h2 class="section-title">Texts</h2>
-{{template "err" $}}
-<div class="notat">
-<p class="merknad opplysing">For a phone without Matrix: questions about events come as texts, and you answer JA, NEI or KANSKJE.{{with .Number}} Texts come from <b>{{.}}</b>.{{end}} Reply STOPP any time to stop them.</p>
+</section>{{end}}
 </div>
-{{range .People}}<form class="setningsskjema" method="post" action="/you/sms">{{template "csrf" $.CSRF}}<input type="hidden" name="person" value="{{.Person}}">
-<p class="setning">{{.Name}} mobile number is
-<input type="tel" name="phone" class="felt" autocomplete="tel" value="{{.Phone}}" placeholder="912 34 567" aria-label="{{.Name}} mobile number">, and questions come by
-<select name="channel" class="felt" aria-label="How questions come">
-<option value="matrix"{{if eq .Channel "matrix"}} selected{{end}}>Matrix only</option>
-<option value="sms"{{if eq .Channel "sms"}} selected{{end}}>SMS</option>
-<option value="both"{{if eq .Channel "both"}} selected{{end}}>SMS and Matrix</option>
-</select>.
-<button class="btn">Save</button></p>
-{{if eq .State "asked"}}<p class="merknad">A text went to {{.Phone}}. Texts start when it answers JA.</p>
-{{else if eq .State "on"}}<p class="merknad">Texts go to {{.Phone}}, since {{.Since.Format "2 Jan 2006"}}.</p>
-{{else if eq .State "stopped"}}<p class="merknad">{{.Phone}} answered STOPP on {{.Since.Format "2 Jan 2006"}}, so no texts go there. Text START from it to have them again.</p>{{end}}
-</form>{{end}}
-</div>{{end}}
+<div class="spalte spalte-c">
+<section class="rute">
+<h2 class="section-title">Passkeys</h2>
+<p class="knappar"><button type="button" class="btn" data-passkey="add">Make {{if .Passkeys}}another{{else}}a{{end}} passkey</button></p>
+<p class="fylgja" id="passkeysvar" role="status"></p>
+</section>
+<section class="rute">
+<h2 class="section-title">Recovery codes</h2>
+<p>{{if .Codes}}<b class="tal">{{.Codes}}</b> unused.{{else}}None yet.{{end}}</p>
+<form method="post" action="/you/recovery-codes">{{template "csrf" .CSRF}}<button class="btn">{{if .Codes}}Make new codes{{else}}Make codes{{end}}</button></form>
+{{template "gjenoppretting"}}
+</section>
 {{/* Your own Matrix account (link.go): a code goes to it from the
      bot, and you type the code here. */}}
-{{with .Matrix}}<div class="content-section">
+{{with .Matrix}}<section class="rute rute-seinare">
 <h2 class="section-title">Matrix</h2>
-{{template "err" $}}
-{{if .Linked}}<p>Linked to <b>{{.Linked}}</b>. Your groups' rooms invite it, and what you write there shows here. To answer an event, reply yes or no to the question {{.Bot}} asks in its room. Unlinking takes it out of those rooms.</p>
-<form class="setningsskjema" method="post" action="/you/matrix">{{template "csrf" $.CSRF}}<input type="hidden" name="do" value="unlink"><button class="btn">Unlink</button></form>
-{{else if .Waiting}}<form class="setningsskjema" method="post" action="/you/matrix">{{template "csrf" $.CSRF}}<input type="hidden" name="do" value="confirm">
-<p class="setning">A code went to <b>{{.Waiting}}</b> from {{.Bot}}. It is
-<input type="text" name="code" class="felt" required inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" placeholder="123456" aria-label="Code">.
-<button class="btn-primary">Link</button></p>
+{{if .Linked}}<p>Linked to <b>{{.Linked}}</b>.</p>
+<form method="post" action="/you/matrix">{{template "csrf" $.CSRF}}<input type="hidden" name="do" value="unlink"><button class="btn">Unlink</button></form>
+{{else}}{{if .Waiting}}<form class="form-group" method="post" action="/you/matrix">{{template "csrf" $.CSRF}}<input type="hidden" name="do" value="confirm">
+<label for="mx-code">The code {{.Bot}} sent to {{.Waiting}}</label>
+<div class="kopirad"><input type="text" id="mx-code" name="code" required inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" placeholder="123456"><button class="btn">Link</button></div>
 </form>{{end}}
-{{if not .Linked}}<form class="setningsskjema" method="post" action="/you/matrix">{{template "csrf" $.CSRF}}<input type="hidden" name="do" value="send">
-<p class="setning">Use Element or another Matrix app? My account is
-<input type="text" name="mxid" class="felt" required autocomplete="off" placeholder="@you:matrix.org" aria-label="Matrix ID">.
-<button class="btn">Send me a code</button></p>
+<form class="form-group" method="post" action="/you/matrix">{{template "csrf" $.CSRF}}<input type="hidden" name="do" value="send">
+<label for="mx-id">Your Matrix account</label>
+<div class="kopirad"><input type="text" id="mx-id" name="mxid" required autocomplete="off" placeholder="@you:matrix.org"><button class="btn">Send me a code</button></div>
 </form>{{end}}
-</div>{{end}}
-<div class="content-section">
-<form method="post" action="/signout">{{template "csrf" .CSRF}}<button class="btn">Sign out</button></form>
-</div>
+</section>{{end}}
 </div>
 </div>
 {{template "foot" .}}{{end}}
@@ -1009,25 +1129,23 @@ hours ahead of now.
 <div class="heimespalte">
 <div class="heimehovud">
 <h1 class="page-title">Recovery codes</h1>
-<p class="briefing">Write these down, or print this page, and keep them somewhere safe. You will not see them again.</p>
+<p class="briefing">You see them once. Each works once.</p>
 </div>
 <div class="content-section">
 <ul class="gruppeliste">{{range .Codes}}
 <li class="grupperad"><code class="koordinatar">{{.}}</code></li>{{end}}
 </ul>
-<p>Each one works once. Your old codes no longer work.</p>
 <p><a class="btn" href="/you">Done</a></p>
 </div>
 </div>
 </div>
 {{template "foot" .}}{{end}}
 
-{{/* A calendar link (feeds.go): webcal:// as the button, so one tap
-     subscribes; the https:// address under it, smaller, to copy into
-     a calendar that asks for a URL. */}}
-{{define "kalenderlenkje"}}<p><a class="btn-primary" href="{{.Webcal}}">Subscribe in your calendar</a></p>
-<p class="merknad">Or copy the address, for Google Calendar's "From URL":</p>
-<input type="text" class="kalenderadresse" readonly value="{{.Web}}" aria-label="Calendar address">{{end}}
+{{/* A calendar link (feeds.go), both ways: the https:// address to
+     copy into a calendar that asks for a URL, and webcal:// as a
+     button, so one tap subscribes. */}}
+{{define "kalenderlenkje"}}<div class="kopirad"><input type="text" readonly value="{{.Web}}" aria-label="Calendar address"><button type="button" class="btn" data-kopi>Copy</button></div>{{end}}
+{{define "abonner"}}<a class="btn" href="{{.Webcal}}">Subscribe</a>{{end}}
 
 {{/* The way to the recovery page, by both its names. */}}
 {{define "gjenoppretting"}}<p class="merknad">Lost your passkey? <a href="/account-recovery">Account recovery</a> &middot; <a href="/gjenoppretting" lang="nb">Gjenoppretting</a></p>{{end}}
@@ -1039,7 +1157,6 @@ hours ahead of now.
 <div class="heimespalte">
 <div class="heimehovud">
 <h1 class="page-title" lang="{{.Lang}}">{{.Title}}</h1>
-<p class="briefing">For when every device with your passkey is gone. Use one of your recovery codes.</p>
 </div>
 <form class="setningsskjema" method="post" action="{{.Action}}">
 {{template "csrf" .CSRF}}

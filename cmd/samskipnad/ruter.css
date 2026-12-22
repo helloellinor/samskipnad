@@ -1,0 +1,455 @@
+/* Tiles (docs/wireframes/LAYOUT.md). A page is a grid of tiles that
+   reflows: one column on a phone, two from 48rem, three from 80rem.
+   The tiles have no panel of their own; the grid's gaps are what
+   group things. The same tiles in the same order at every width;
+   only where they sit changes. Contents never get smaller.
+
+   Buttons, tabs, fields and headings are the house's (kjernekraft);
+   here only how tiles sit, the answer switch, and the chat. */
+
+main:has(.ruter) { max-width: 90rem; }
+
+.ruter {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2rem;
+  align-items: start;
+  /* The header sticks, on one line or two; the house measures it
+     (klistrelag.js). What sticks here, or is linked to, stops under. */
+  --under-hovudet: calc(var(--sidehovud-hogd) + 1.25rem);
+}
+/* 1rem, so text and fields follow the root like all else here. */
+.rute {
+  min-width: 0; font-size: 1rem;
+  scroll-margin-top: var(--under-hovudet);
+}
+
+/* The tiles come in up to three columns (.spalte-a, -b, -c), so each
+   column runs at its own pace and no tile waits for its neighbour's
+   row. On a phone the columns are not boxes, and order puts the
+   tiles in the phone's sequence: the head, who, the rest, the chat,
+   the organizer's tiles, and the answers last as the foot. */
+.spalte, .rutelag { display: contents; }
+@media (max-width: 47.99rem) {
+  .ruter .rute-hovud { order: -2; }
+  .ruter .rute-folk { order: -1; }
+  .ruter .rute-prat { order: 1; }
+  .ruter .rute-styr { order: 2; }
+  /* A group: the week, the chat, the board, who, then running it. */
+  .ruter-gruppe .rute-tavle { order: 2; }
+  .ruter-gruppe .rute-folk { order: 3; }
+  .ruter-gruppe .rute-styr { order: 4; }
+  .ruter-gruppe .rute-kalender { order: 5; }
+  /* Running it, and you: what is seldom touched comes last. */
+  .ruter .rute-seinare { order: 1; }
+  .ruter .rute-sist { order: 2; }
+}
+.rute > :first-child { margin-top: 0; }
+.rute > :last-child { margin-bottom: 0; }
+
+/* The head's own: the title, and the briefing under it. A name of
+   several lines needs room for a g over an i. */
+.ruter .page-title { line-height: 1.14; }
+.ruter .briefing, .svarnaar { text-wrap: pretty; }
+.rute-hovud > .page-title { margin-bottom: 0; }
+.rute-hovud > .briefing { margin: 1rem 0 0; }
+.rute-hovud > .knappar { margin-top: 1rem; }
+/* A title with a button at the far end of its line. */
+.hovudrad {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 1rem;
+}
+.hovudrad > .page-title { margin: 0; min-width: 0; }
+.hovudrad > form { flex: none; margin: 0; }
+
+/* From 48rem: a beside b over c; the spare height goes below c. */
+@media (min-width: 48rem) {
+  .ruter {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto 1fr;
+    gap: 2.5rem 2rem;
+  }
+  .spalte { display: flex; flex-direction: column; gap: 2.5rem; }
+  /* A head over the columns, and a tile with the button that saves
+     it: two tiles that read as one, so they stand closer. */
+  .spalte-h, .rutelag {
+    display: flex; flex-direction: column; gap: 1.25rem;
+  }
+  .spalte-h { grid-column: 1 / -1; }
+  .spalte-a { grid-column: 1; grid-row: 1 / span 2; }
+  .spalte-b { grid-column: 2; grid-row: 1; }
+  .spalte-c { grid-column: 2; grid-row: 2; align-self: stretch; }
+  /* With a head, everything is a row further down. */
+  .ruter:has(> .spalte-h) { grid-template-rows: auto auto 1fr; }
+  .spalte-h ~ .spalte-a { grid-row: 2 / span 2; }
+  .spalte-h ~ .spalte-b { grid-row: 2; }
+  .spalte-h ~ .spalte-c { grid-row: 3; }
+  /* Your week: the list, your groups under it, and the answer beside
+     them both, so it stays in view however far down you pick. */
+  .ruter-vike > .spalte-a { grid-row: 2; }
+  .ruter-vike > .spalte-c { grid-column: 1; grid-row: 3; }
+  .ruter-vike > .spalte-b { grid-row: 2 / span 2; align-self: stretch; }
+  .ruter-vike .rute-svar { position: sticky; top: var(--under-hovudet); }
+  /* A group: the chat first in its column, the board under it. */
+  .ruter-gruppe > .spalte-c { grid-row: 2; }
+  .ruter-gruppe > .spalte-b { grid-row: 3; }
+  /* You, on a server without texts: the rest moves up a column. */
+  .ruter-du:not(:has(> .spalte-a)) > .spalte-b { grid-column: 1; }
+  .ruter-du:not(:has(> .spalte-a)) > .spalte-c {
+    grid-column: 2; grid-row: 2;
+  }
+  /* A group without a chat to show: no hole where it stood. */
+  .ruter-gruppe:not(:has(> .spalte-c)) > .spalte-b { grid-row: 2; }
+  /* The big title fits its column: no break inside a word unless
+     one word is wider than the column. */
+  .rute-hovud { container-type: inline-size; }
+  .ruter .page-title {
+    font-size: min(4rem, 9cqi);
+    hyphens: manual; overflow-wrap: break-word;
+  }
+  /* Over the columns a line is longer, so a name takes fewer. */
+  .spalte-h .page-title { font-size: min(3rem, 5.6cqi); }
+}
+/* From 80rem: a, b and c side by side. */
+@media (min-width: 80rem) {
+  .ruter {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: auto;
+  }
+  .spalte-a { grid-row: 1; }
+  .spalte-c { grid-column: 3; grid-row: 1; }
+  .ruter:has(> .spalte-h) { grid-template-rows: auto 1fr; }
+  .spalte-h ~ .spalte-a, .spalte-h ~ .spalte-b,
+  .spalte-h ~ .spalte-c { grid-row: 2; }
+  .ruter-vike > .spalte-c { grid-column: 3; }
+  .ruter-vike > .spalte-b { grid-row: 2; }
+  /* The chat stands beside the head too, the whole way down. */
+  .ruter-gruppe:has(> .spalte-c) > .spalte-h { grid-column: span 2; }
+  .ruter-gruppe > .spalte-c { grid-row: 1 / span 2; }
+}
+
+/* ---- buttons and the switch ----
+   The house's own: .btn, and .faner with .fane (kjernekraft). Here
+   only a row of buttons, and the answer switch: tabs that fill their
+   row, a longer word a wider tab so each stays on one line, and the
+   answer given raised like the house's chosen tab. */
+.knappar { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0 0; }
+.rute .faner { flex-wrap: nowrap; }
+.rute .fane {
+  flex: 0 1 auto; min-width: 0; white-space: normal;
+  padding-inline: .75rem;
+}
+.rute .brytar { display: flex; margin: 0; }
+.rute .brytar > .fane { flex-grow: 1; padding-inline: .375rem; }
+.brytar > .fane[aria-pressed="true"],
+.brytar > .fane:has(:checked) {
+  color: var(--blekk);
+  border-color: var(--kant);
+  background:
+    var(--glim-kapsel),
+    linear-gradient(to bottom,
+      var(--flate) 0%,
+      color-mix(in srgb, var(--blekk) 7%, var(--flate)) 100%);
+  box-shadow: var(--knappedjup);
+}
+
+/* In a form a switch is radio buttons: the label is the tab, and the
+   button itself is only for the keyboard and the screen reader. */
+fieldset.brytar { min-width: 0; }
+.brytar input[type="radio"] {
+  position: absolute; width: 1px; height: 1px; margin: 0;
+  opacity: 0; pointer-events: none;
+}
+label.fane { position: relative; }
+.brytar > .fane:has(:focus-visible) {
+  outline: 2px solid var(--merke); outline-offset: 2px;
+}
+
+/* ---- forms in tiles ----
+   The house's .form-group, a label over its field; the last one has
+   no air under it. A link to hand on is a field with Copy after it. */
+.rute .form-group:last-child { margin-bottom: 0; }
+.rute .form-group > select { width: 100%; }
+.form-group > .brytar { width: 100%; }
+/* A status line takes room when it has something to say. */
+.rute > .fylgja, .form-group > .fylgja { min-height: 0; }
+.rute > form + .merknad { margin-top: 1rem; }
+.kopirad {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center; gap: .5rem;
+}
+.form-group > .kopirad { width: 100%; }
+.kopirad > input { text-overflow: ellipsis; }
+/* A child's channel shows once there is a number to send to. */
+.barn-tekst:has(input[type="tel"]:placeholder-shown) .brytar {
+  display: none;
+}
+
+/* A row that leads somewhere: the name, and how it stands at the end
+   of the line. The whole row is the link. */
+.lenkjerad {
+  position: relative; justify-content: space-between;
+}
+.lenkjerad a { color: inherit; text-decoration: none; }
+.lenkjerad a::after { content: ""; position: absolute; inset: 0; }
+.lenkjerad:hover a { color: var(--merke); }
+.lenkjerad .gruppenamn { flex: none; }
+.lenkjerad .gruppetal { text-align: right; }
+
+/* ---- an event in a list ----
+   The house's class row. On your week it fills the Answer tile; on a
+   group's page the title is a link and covers the row. The third
+   line is how you stand, in the brand's colour when it asks. */
+.timerad.heimerad { position: relative; }
+.timetittel a { color: inherit; text-decoration: none; }
+.timetittel a::after { content: ""; position: absolute; inset: 0; }
+/* Whose it is, then where, a line each. */
+.ruter .timerom, .svarnaar > span { display: block; }
+.timestoda {
+  margin: .35rem 0 0; font-size: .8825rem; color: var(--blekk-lys);
+}
+.timestoda.spor { color: var(--merke); font-weight: 500; }
+span.dagmerke { cursor: inherit; }
+
+/* ---- the answers ----
+   A row per person: the name, then the switch. On a phone the tile
+   is the foot of the screen: last in the page and sticky, so it
+   stays in view without a guessed height. So is .rute-fot, a
+   screen's main button or two. */
+.svarlinje {
+  display: flex; align-items: center; gap: .75rem; margin: 0;
+}
+.svarlinje + .svarlinje { margin-top: .5rem; }
+.svarnamn {
+  flex: 0 0 4rem; color: var(--blekk-lys); overflow-wrap: anywhere;
+}
+.svarlinje .brytar { flex: 1; }
+/* Too narrow for both on a line: the name goes over its switch. */
+.rute-svar { container-type: inline-size; }
+@container (max-width: 20.5rem) {
+  .svarlinje:has(.svarnamn) { display: block; }
+  .svarnamn { margin: 0 0 .25rem; }
+}
+.rute-fot { display: flex; flex-wrap: wrap; gap: .5rem; }
+.svarnaar { margin: 0 0 1rem; color: var(--blekk-lys); }
+.rute-svar > .gruppeliste { margin: 1rem 0 0; }
+.svarlukk { display: none; }
+@media (max-width: 47.99rem) {
+  .rute-fot > * { flex: 1 1 0; text-align: center; }
+  /* On your week it is a sheet: shut until you pick a row, and shut
+     again with its cross. */
+  .ruter-vike .er-framlegg { display: none; }
+  .ruter-vike .rute-svar { box-shadow: var(--skugge-flytande); }
+  .ruter-vike .rute-svar > .section-title {
+    margin: 0 3rem .25rem 0; padding: 0; border: 0;
+  }
+  .svarlukk {
+    --lukkstorleik: 2.25rem;
+    display: inline-flex; position: absolute;
+    top: .75rem; right: var(--sidefyll);
+  }
+  .ruter .rute-svar, .ruter .rute-fot {
+    order: 99;
+    position: sticky; bottom: 0; z-index: 2;
+    margin-inline: calc(-1 * var(--sidefyll));
+    padding: .75rem var(--sidefyll)
+      calc(.75rem + env(safe-area-inset-bottom));
+    background: var(--ark);
+    border-top: 1px solid var(--haarlina);
+  }
+  .ruter-hending .rute-svar .section-title { display: none; }
+}
+
+/* ---- the chat ----
+   A screen, the one thing on a page that scrolls by itself. Built
+   like the house's clock (.merkeskive): a raised casing, and a face
+   sunk into it that the lines slide under. The casing holds the name
+   above the glass and the field below it. Corners are concentric:
+   the glass .25rem, the casing .25 + .5.
+
+   On the glass, runs: a face, the name and the time once, the lines
+   under. Your own runs sit on a faint band. Newest at the bottom:
+   the list's box runs bottom-up, so it opens scrolled to the end. */
+.prat {
+  display: flex; flex-direction: column;
+  max-height: min(36rem, 80dvh);
+  padding: .5rem;
+  border: 1px solid var(--kant); border-radius: .75rem;
+  background: linear-gradient(to bottom,
+    var(--flate),
+    color-mix(in srgb, var(--blekk) 7%, var(--flate)));
+  box-shadow: var(--knappedjup);
+}
+.prat > .section-title {
+  margin: 0; padding: .125rem .5rem .5rem; border: 0;
+  font-size: 1.284rem;
+}
+.prat-skjerm {
+  position: relative; flex: 1 1 auto; min-height: 9rem; margin: 0;
+  display: flex; flex-direction: column;
+  border-radius: .25rem; overflow: hidden;
+  background: var(--ark-djup);
+}
+/* The lip's shadow and the light on the glass lie over the lines, so
+   a line that scrolls away goes in under the edge. */
+.prat-skjerm::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  border-radius: inherit;
+  background: linear-gradient(to bottom,
+    var(--glans-svak), transparent 5rem);
+  box-shadow:
+    inset 0 .5rem .75rem -.125rem var(--lippe-djup),
+    inset 0 2px 3px var(--lippe-djup),
+    inset 0 0 0 1px var(--lippe-djup),
+    inset 0 -1px 2px var(--lippe-ljos);
+}
+.prat-rull {
+  flex: 1 1 auto; min-height: 0; padding: .5rem;
+  display: flex; flex-direction: column-reverse;
+  overflow-y: auto; overscroll-behavior: contain;
+  scrollbar-width: thin; scrollbar-color: var(--kant) transparent;
+}
+.prat-rull:focus-visible {
+  outline: 2px solid var(--merke); outline-offset: -2px;
+}
+.prat-rull .no-data { background: none; border: 0; box-shadow: none; }
+.prat-runar { list-style: none; margin: 0; padding: 0; }
+.prat-dag {
+  text-align: center; font-size: .8rem; color: var(--blekk-lys);
+  margin: .75rem 0;
+}
+.prat-run {
+  position: relative; min-height: 2.25rem;
+  margin: 0 0 .5rem; padding: .5rem .5rem .5rem 3.25rem;
+  border-radius: .25rem;
+}
+.prat-run.mi { background: color-mix(in srgb, var(--blekk) 6%, transparent); }
+.prat-andlet {
+  position: absolute; left: .5rem; top: .5rem;
+  width: 2.25rem; height: 2.25rem; border-radius: .25rem;
+  display: grid; place-items: center;
+  background: color-mix(in srgb, var(--blekk) 12%, transparent);
+  font-weight: 600;
+}
+.prat-kven { margin: 0; line-height: 1.3; }
+.prat-kven time {
+  margin-left: .5rem; color: var(--blekk-lys);
+  font: .85rem/1 var(--skrift-tal);
+}
+.prat-line { margin: .125rem 0 0; overflow-wrap: anywhere; }
+.prat-via { font-size: .75rem; color: var(--blekk-lys); }
+/* The field and the button are the house's; only the row is ours. */
+.prat-skriv {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center; gap: .5rem; margin: .5rem 0 0;
+}
+.prat-skriv input { border-radius: .25rem; }
+.prat > .fylgja { margin: .5rem .5rem 0; }
+
+/* In a tile: one row that opens the chat's page on a phone, a small
+   glass of its own; the whole chat from 48rem, as tall as the window
+   allows, beside the rest. */
+.prat-rad {
+  display: flex; align-items: baseline; gap: .75rem;
+  padding: .75rem; color: var(--blekk); text-decoration: none;
+  border: 1px solid var(--kant); border-radius: .25rem;
+  background: var(--ark-djup); box-shadow: var(--skraakant);
+}
+.prat-rad b { font-weight: 600; }
+.prat-sist { flex: 1; min-width: 0; color: var(--blekk-lys); }
+@media (max-width: 47.99rem) {
+  .rute-prat > .prat { display: none; }
+}
+@media (min-width: 48rem) {
+  .prat-rad { display: none; }
+  .rute-prat { position: sticky; top: var(--under-hovudet); }
+  .rute-prat > .prat {
+    height: min(40rem, calc(100dvh - var(--under-hovudet) - 1rem));
+    max-height: none;
+  }
+}
+
+/* The chat's own page: the casing fills what the header leaves, and
+   the lines scroll inside it, so the field is always in view. */
+.pratside { max-width: 40rem; }
+.pratside .prat {
+  height: calc(100dvh - 11rem); min-height: 20rem; max-height: none;
+}
+.tilbake { margin: 0 0 1rem; font-size: 1rem; }
+.tilbake a { color: var(--blekk); text-decoration: none; }
+
+/* ---- posters ----
+   A poster is shown whole, as it was made: never cropped, filtered
+   or tinted. Its width is the column's, its height its own. */
+
+/* A card: the poster, then when, what, where. */
+.wall-card {
+  display: block; color: var(--blekk); text-decoration: none;
+}
+.wall-card img {
+  display: block; width: 100%; height: auto; margin-bottom: .5rem;
+}
+.wall-card span { display: block; overflow-wrap: anywhere; }
+.wall-when { font-size: .85rem; color: var(--blekk-lys); }
+.wall-when b { font-family: var(--skrift-tal); font-weight: 400; }
+.wall-title { font-size: 1.05rem; font-weight: 600; line-height: 1.25; }
+.wall-where { font-size: .9rem; color: var(--blekk-lys); }
+.wall-card:hover .wall-title,
+.wall-card:focus-visible .wall-title { text-decoration: underline; }
+/* No poster: the same width, words on a plain card. */
+.wall-text { border: 1px solid var(--haarlina); padding: 1rem; }
+.wall-text .wall-title { font-size: 1.35rem; margin: .25rem 0; }
+
+/* Two of them, on the group's own page. */
+.plakatar {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem; align-items: start;
+}
+
+/* In the board's list: a small one, and the words beside it. */
+.wall-list { list-style: none; margin: 0; padding: 0; }
+.wall-list li + li { margin-top: 1.25rem; }
+.wall-list .wall-card {
+  display: grid; grid-template-columns: 5.5rem minmax(0, 1fr);
+  column-gap: 1rem; align-items: start;
+}
+.wall-list .wall-card img { margin: 0; }
+.wall-list .wall-text { display: block; padding: 0; border: 0; }
+.wall-list .wall-title, .plakatar .wall-text .wall-title {
+  font-size: 1.05rem; margin: 0;
+}
+
+/* The board's two switches. The days are as many as they are and may
+   take two lines, so they have no trough: each is a button of its
+   own, the one picked raised. */
+.rute-syn .faner { margin: 0; }
+.rute-syn .dagval {
+  display: flex; flex-wrap: wrap; gap: .5rem;
+  margin-top: .75rem; padding: 0;
+  border: 0; background: none; box-shadow: none;
+}
+.rute-syn .dagval .fane { flex: none; }
+.dagval .fane:not([aria-current]) { border-color: var(--haarlina); }
+
+@media (min-width: 48rem) {
+  .rute-syn, .rute-vegg { grid-column: 1 / -1; }
+  .ruter-tavle.ruter-tavle { grid-template-rows: none; }
+  .ruter-tavle .rute-kalender { grid-column: 1; }
+}
+@media (min-width: 80rem) {
+  .ruter-tavle > .spalte-h { grid-column: span 2; }
+  .rute-syn { grid-column: 3; }
+}
+
+/* The wall: every poster at one width and its own height, packed.
+   Where the browser has lanes, they fill left to right in time
+   order; elsewhere they fill as columns, down and then across. */
+.wall { columns: 9.375rem; column-gap: 1rem; }
+.wall > .wall-card { break-inside: avoid; margin-bottom: 1.5rem; }
+@supports (display: grid-lanes) {
+  .wall {
+    display: grid-lanes; columns: auto; gap: 1.5rem 1rem;
+    grid-template-columns: repeat(auto-fill, minmax(9.375rem, 1fr));
+  }
+  .wall > .wall-card { margin: 0; }
+}

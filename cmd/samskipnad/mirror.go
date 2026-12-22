@@ -441,6 +441,9 @@ func (m *Mirror) group(g Group) error {
 	if err != nil {
 		return err
 	}
+	if err := m.named(owner, space, g.Name, g.Description); err != nil {
+		return err
+	}
 	for _, id := range g.Members {
 		if err := m.join(space, owner, id); err != nil {
 			return err
@@ -493,6 +496,9 @@ func (m *Mirror) groupChat(g Group, space string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if err := m.named(owner, room, g.Name, ""); err != nil {
+		return "", err
+	}
 	via := map[string]any{"via": []string{m.server}}
 	steps := []struct {
 		in, typ, key string
@@ -509,6 +515,32 @@ func (m *Mirror) groupChat(g Group, space string) (string, error) {
 		}
 	}
 	return room, m.join(room, owner, "")
+}
+
+// named keeps a room's name and topic as the group's are now. room
+// gives them only when it makes one, so a new name goes here. What
+// already stands is left alone, so the timeline gets no line that
+// says nothing new.
+func (m *Mirror) named(as, room, name, topic string) error {
+	for _, s := range []struct{ typ, field, want string }{
+		{"m.room.name", "name", name},
+		{"m.room.topic", "topic", topic},
+	} {
+		var now map[string]any
+		err := m.get(as, statePath(room, s.typ, ""), &now)
+		if unreachable(err) {
+			return err
+		}
+		if is, _ := now[s.field].(string); is == s.want {
+			continue
+		}
+		err = m.state(as, room, s.typ, "",
+			map[string]any{s.field: s.want})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // chatAlias is the local alias of a group's chat room, beside its

@@ -28,15 +28,82 @@ const chatShown = 50
 type chatLine struct {
 	Name, Body, When string
 	Matrix, SMS      bool
+	by               string
+	at               time.Time
 }
+
+// chatRun is lines from one person in a row, the way a chat app
+// shows them: face, name and time once, the lines under. Day is set
+// on the first run of a new day.
+type chatRun struct {
+	Day, Name, Initial, When string
+	Mine                     bool
+	Lines                    []chatLine
+}
+
+// runGap is how long a pause starts a new run from the same person.
+const runGap = 10 * time.Minute
 
 type chatData struct {
 	E, G   string // the event, or the group with no event
 	Lines  []chatLine
+	Runs   []chatRun
 	Last   int // the newest line's seq; the list asks for later ones
 	CanSay bool
 	Note   note
 	CSRF   string // the form's token (guard.go)
+}
+
+// Latest is the newest line, for the chat's row on a phone; nil when
+// nothing has been said.
+func (c chatData) Latest() *chatLine {
+	if len(c.Lines) == 0 {
+		return nil
+	}
+	return &c.Lines[len(c.Lines)-1]
+}
+
+// runs groups lines into runs, as `me` sees them.
+func runs(lines []chatLine, me string, now time.Time) []chatRun {
+	var out []chatRun
+	var prev chatLine
+	for i, l := range lines {
+		day := dayWord(l.at, now)
+		newDay := i == 0 || day != dayWord(prev.at, now)
+		if newDay || l.by != prev.by || l.at.Sub(prev.at) > runGap {
+			out = append(out, newRun(l, me))
+			if newDay {
+				out[len(out)-1].Day = day
+			}
+		}
+		out[len(out)-1].Lines = append(out[len(out)-1].Lines, l)
+		prev = l
+	}
+	return out
+}
+
+func newRun(l chatLine, me string) chatRun {
+	return chatRun{Name: l.Name, Mine: l.by == me,
+		Initial: initial(l.Name), When: l.at.Format("15:04")}
+}
+
+// dayWord names a day the way a chat does: today, yesterday, a date.
+func dayWord(t, now time.Time) string {
+	switch t.Format("2006-01-02") {
+	case now.Format("2006-01-02"):
+		return "Today"
+	case now.AddDate(0, 0, -1).Format("2006-01-02"):
+		return "Yesterday"
+	}
+	return t.Format("Monday 2 January")
+}
+
+// initial is the first letter of a name, for the face.
+func initial(name string) string {
+	for _, r := range name {
+		return strings.ToUpper(string(r))
+	}
+	return "?"
 }
 
 // chatFor is the chat of an event (uid) or of a group (uid ""), as
@@ -67,7 +134,8 @@ func chatFor(st State, gid, uid, me string) (chatData, bool) {
 		all = all[len(all)-chatShown:]
 	}
 	oslo, _ := time.LoadLocation("Europe/Oslo")
-	today := time.Now().In(oslo).Format("2006-01-02")
+	now := time.Now().In(oslo)
+	today := now.Format("2006-01-02")
 	for _, s := range all {
 		at := s.At.In(oslo)
 		when := at.Format("15:04")
@@ -77,8 +145,9 @@ func chatFor(st State, gid, uid, me string) (chatData, bool) {
 		d.Lines = append(d.Lines, chatLine{
 			Name: st.People[s.By].Name, Body: s.Body,
 			When: when, Matrix: s.Matrix != "",
-			SMS: s.SMS != ""})
+			SMS: s.SMS != "", by: s.By, at: at})
 	}
+	d.Runs = runs(d.Lines, me, now)
 	return d, true
 }
 

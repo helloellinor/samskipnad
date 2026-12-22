@@ -68,7 +68,7 @@ func (m *Mirror) queueRoom(g Group, create bool) (string, error) {
 	var err error
 	if create {
 		spec := map[string]any{
-			"name":   g.Name + ": sent to the board",
+			"name":   queueName(g),
 			"topic":  queueTopic,
 			"preset": "private_chat",
 		}
@@ -140,8 +140,18 @@ func (m *Mirror) queueMembers(room string, g Group) error {
 		delete(m.invited, room+" "+c.User)
 		m.mu.Unlock()
 	}
+	// A group that changes its name takes this room along.
+	err = m.named("", room, queueName(g), queueTopic)
+	if unreachable(err) {
+		return err
+	}
+	if err != nil {
+		log.Printf("matrix: the name of %s: %v", room, err)
+	}
 	return m.inviteLinked(room, "", g.Organizers...)
 }
+
+func queueName(g Group) string { return g.Name + ": sent to the board" }
 
 // queueAt says whether a room is a board's queue room, and whose.
 func (m *Mirror) queueAt(room string) (string, bool, error) {

@@ -65,7 +65,7 @@ func TestSubmissions(t *testing.T) {
 	// Signed out, or without a passkey: the form says how, and
 	// nothing is kept.
 	_, page := st.visitor("").get("/board/g12/submit")
-	if !strings.Contains(page, "Sign in with your passkey first") {
+	if !strings.Contains(page, "Sign in first") {
 		t.Error("no word to someone signed out")
 	}
 	_, page = st.visitor("ola").get("/board/g12/submit")
