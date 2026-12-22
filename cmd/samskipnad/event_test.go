@@ -245,7 +245,7 @@ func TestEventPage(t *testing.T) {
 	if !strings.Contains(page, `value="Nuts"`) {
 		t.Error("the answer is not in the form")
 	}
-	if !strings.Contains(page, `name="q-q1" value="no" checked`) {
+	if !strings.Contains(page, `<option value="no" selected>`) {
 		t.Error("the yes or no is not on what was answered")
 	}
 	// Two children, two forms: every field has its own label.

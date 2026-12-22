@@ -203,17 +203,18 @@ The screens are tiles in one, two or three columns (`ruter.css`);
   for you and one for each child. On a phone the tile is a sheet
   along the bottom, shut until a row is picked.
 - `/create`: a new event. Its title is the page's heading, grey "New
-  event" until you write over it; when, where and how people take
-  part are tiles of fields. Picking "until" as the length shows the
-  last day and its time (CSS `:has()`), for a camp or a tournament
-  weekend.
+  event" until you write over it; the rest is a sentence under it:
+  "On [day] at [time] [for an hour] in [the hall], [once]. [Everyone
+  is asked], room for [any] people." Picking "until" as the length
+  shows the last day and its time (CSS `:has()`), for a camp or a
+  tournament weekend.
 - `/e/{key}`: one event: your answers, who's coming as kjernekraft's
   tabs (`.faner`), where (name, address, the coordinates to copy,
   OpenStreetMap and the phone's own map app through `geo:`), the
   papers, a form for you and each child, and the chat. "Add to
   calendar" gives the event alone as `.ics`. Whoever runs the group
   writes over the title where it stands, changes place, papers and
-  form in tiles under these and reads the answers there
+  form in sentences under these and reads the answers there
   (`eventpage.go`). A visitor who may answer gets
   kjernekraft's dock instead (`/dokk/{key}`).
 - `/groups` and `/g/{gid}`: your groups; one group: what's coming

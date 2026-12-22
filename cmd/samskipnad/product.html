@@ -3,9 +3,11 @@
      rows that carry the clock mark. They stand in tiles on one grid
      (ruter.css, docs/wireframes/LAYOUT.md), and .rute-fot is a
      screen's main button or two: the foot on a phone, under the head
-     when it is wide. A form is labels over fields (.form-group).
-     Lists on an event are tabs (.faner), and so is a choice between
-     a few things.
+     when it is wide. A form is a sentence with its fields in it
+     (.setningsskjema), as a new class is in kjernekraft; the button
+     ends the sentence, tied to the last field (.hale). Settings with
+     one Save (your page, Run the group) are labels over fields.
+     Lists on an event are tabs (.faner).
 
      HTMX the kjernekraft way:
      - Only the header boosts whole pages (hx-target="main"). The rest
@@ -99,7 +101,6 @@
    or tinted. Its width and height keep its room while it loads. */
 .poster { margin: 0 0 var(--rom-4); max-width: 36rem; }
 .poster img { display: block; width: 100%; height: auto; }
-#poster textarea { width: 100%; }
 </style>
 </head><body>
 {{template "merke_defs"}}
@@ -315,8 +316,9 @@
 <span class="gruppetal">{{.Count}}{{if eq .Count 1}} person{{else}} people{{end}}{{if .Organizer}} · you run it{{end}}</span></li>{{end}}
 </ul>{{end}}
 
-{{/* A new event: the title is the page's heading, the rest are tiles
-     of fields, like Run the group. It answers itself: a refusal comes
+{{/* A new event: the title is the page's heading, and the rest is a
+     sentence under it, the way kjernekraft makes a class
+     (admin-class-management.html). It answers itself: a refusal comes
      back as the form with what was typed and the reason under the
      title; a yes moves you to the group (HX-Location). */}}
 {{define "nyhending"}}<form class="ruter ruter-ny" id="nyhending" method="post" action="/create" hx-post="/create" hx-target="this" hx-select="#nyhending" hx-swap="outerHTML">
@@ -326,46 +328,19 @@
 {{template "tittelfelt" (dict "Name" "title" "Value" .Title "Label" "Name of the event" "Empty" "New event" "Must" true)}}
 {{template "err" .}}
 </section>
-<div class="rute rute-fot"><button class="btn-primary">Create</button></div>
+<div class="rute setningsskjema">
+<p class="setning">{{if gt (len .Mine) 1}}For <select name="g" class="felt" aria-label="Group" lang="no">{{range .Mine}}<option value="{{.ID}}"{{if eq .ID $.G.ID}} selected{{end}}>{{.Name}}</option>{{end}}</select>, on{{else}}<input type="hidden" name="g" value="{{.G.ID}}">On{{end}}
+<input type="date" name="date" class="felt" required aria-label="Date" value="{{.Date}}">
+<span class="hale">at <input type="time" name="time" class="felt" required step="300" aria-label="Time" value="{{.Time}}"></span>
+<select name="minutes" class="felt" aria-label="How long">{{range .Lengths}}<option value="{{.N}}"{{if eq .N $.Minutes}} selected{{end}}>{{.Name}}</option>{{end}}</select>
+<span class="til"><input type="date" name="enddate" class="felt" aria-label="Last day" value="{{.EndDate}}">
+<span class="hale">at <input type="time" name="endtime" class="felt" step="300" aria-label="Ends at" value="{{.EndTime}}"></span></span>
+<span class="hale">in <input type="text" name="location" class="felt" lang="no" placeholder="the hall" aria-label="Where" value="{{.Where}}">,</span>
+<span class="hale"><select name="times" class="felt" aria-label="Repeat">{{range .Repeats}}<option value="{{.N}}"{{if eq .N $.Times}} selected{{end}}>{{.Name}}</option>{{end}}</select>.</span></p>
+<p class="setning"><span class="hale"><select name="join" class="felt" aria-label="How people take part">{{range .Modes}}<option value="{{.Mode}}"{{if eq .Mode $.Join}} selected{{end}}>{{.Name}}</option>{{end}}</select>,</span>
+<span class="hale">room for <input type="number" name="max" class="felt felt-tal" min="1" placeholder="any" aria-label="Places" value="{{.Max}}"></span>
+<span class="hale">people. <button class="btn-primary">Create</button></span></p>
 </div>
-<div class="spalte spalte-a">
-<section class="rute">
-<h2 class="section-title">When</h2>
-<div class="tidrad">
-<div class="form-group"><label for="n-date">Day</label>
-<input id="n-date" type="date" name="date" required value="{{.Date}}"></div>
-<div class="form-group"><label for="n-time">Starts</label>
-<input id="n-time" type="time" name="time" required step="300" value="{{.Time}}"></div>
-</div>
-<div class="form-group"><label for="n-len">Lasts</label>
-<select id="n-len" name="minutes">{{range .Lengths}}<option value="{{.N}}"{{if eq .N $.Minutes}} selected{{end}}>{{.Name}}</option>{{end}}</select></div>
-<div class="tidrad tidrad-til">
-<div class="form-group"><label for="n-enddate">Last day</label>
-<input id="n-enddate" type="date" name="enddate" value="{{.EndDate}}"></div>
-<div class="form-group"><label for="n-endtime">Ends</label>
-<input id="n-endtime" type="time" name="endtime" step="300" value="{{.EndTime}}"></div>
-</div>
-<div class="form-group"><label for="n-times">Happens</label>
-<select id="n-times" name="times">{{range .Repeats}}<option value="{{.N}}"{{if eq .N $.Times}} selected{{end}}>{{.Name}}</option>{{end}}</select></div>
-</section>
-</div>
-<div class="spalte spalte-b">
-<section class="rute">
-<h2 class="section-title" id="t-where">Where</h2>
-<input type="text" name="location" lang="no" aria-labelledby="t-where" placeholder="The library, 2nd floor" value="{{.Where}}">
-</section>
-{{if gt (len .Mine) 1}}<section class="rute">
-<h2 class="section-title" id="t-group">Group</h2>
-<select name="g" aria-labelledby="t-group">{{range .Mine}}<option value="{{.ID}}"{{if eq .ID $.G.ID}} selected{{end}}>{{.Name}}</option>{{end}}</select>
-</section>{{else}}<input type="hidden" name="g" value="{{.G.ID}}">{{end}}
-</div>
-<div class="spalte spalte-c">
-<section class="rute">
-<h2 class="section-title" id="t-join">Taking part</h2>
-<div class="form-group"><div class="faner brytar" role="radiogroup" aria-labelledby="t-join">{{range .Modes}}<label class="fane"><input type="radio" name="join" value="{{.Mode}}"{{if eq .Mode $.Join}} checked{{end}}>{{.Short}}</label>{{end}}</div></div>
-<div class="form-group"><label for="n-max">Places</label>
-<input id="n-max" type="number" name="max" min="1" placeholder="No limit" value="{{.Max}}"></div>
-</section>
 </div>
 </form>{{end}}
 
@@ -672,7 +647,7 @@
 {{with .S.Event.Description}}<p class="tavletekst" lang="no">{{.}}</p>{{end}}
 <form method="post" action="/board/{{$.G.ID}}/queue/{{.S.ID}}">{{template "csrf" $.CSRF}}<input type="hidden" name="answer" value="approve"><button class="btn-primary">Approve</button></form>
 <form class="setningsskjema" method="post" action="/board/{{$.G.ID}}/queue/{{.S.ID}}">{{template "csrf" $.CSRF}}<input type="hidden" name="answer" value="decline">
-<p class="setning"><input type="text" name="reason" class="felt" maxlength="500" placeholder="why, if you like" aria-label="Why it is declined, for the sender"> <button class="btn">Decline</button></p></form>
+<p class="setning"><span class="hale"><input type="text" name="reason" class="felt" maxlength="500" placeholder="why, if you like" aria-label="Why it is declined, for the sender"> <button class="btn">Decline</button></span></p></form>
 </section>{{else}}<p class="no-data">Nothing waiting.</p>{{end}}
 {{with .Done}}<div class="content-section">
 <h2 class="section-title">Answered</h2>
@@ -733,25 +708,22 @@
 {{with .Edit}}<div class="spalte spalte-d">
 <section class="rute rute-styr">
 <h2 class="section-title">Poster</h2>
-<form id="poster" method="post" enctype="multipart/form-data" action="/poster/{{$.Key}}" hx-post="/poster/{{$.Key}}" hx-encoding="multipart/form-data" hx-target="#hending" hx-select="#hending" hx-swap="outerHTML">
+<form class="setningsskjema" id="poster" method="post" enctype="multipart/form-data" action="/poster/{{$.Key}}" hx-post="/poster/{{$.Key}}" hx-encoding="multipart/form-data" hx-target="#hending" hx-select="#hending" hx-swap="outerHTML">
 {{template "csrf" $.CSRF}}
-<div class="form-group"><input type="file" name="file" aria-label="{{if $.Poster}}New picture{{else}}Picture{{end}}" accept="image/jpeg,image/png,image/gif"{{if not $.Poster}} required{{end}}></div>
-<div class="form-group"><label for="poster-alt">What it shows</label>
-<textarea id="poster-alt" name="alt" rows="3" maxlength="1000" required lang="no">{{.Alt}}</textarea></div>
-<p class="knappar"><button class="btn">{{if $.Poster}}Save{{else}}Add{{end}}</button>{{if $.Poster}} <button class="btn" name="remove" value="1" formnovalidate>Take it off</button>{{end}}</p>
+<p class="setning"><input type="file" name="file" class="felt" aria-label="{{if $.Poster}}New picture{{else}}Picture{{end}}" accept="image/jpeg,image/png,image/gif"{{if not $.Poster}} required{{end}}>
+<label for="poster-alt">It shows</label>
+<textarea id="poster-alt" name="alt" class="felt" rows="1" maxlength="1000" required lang="no" placeholder="a red sun over a blue sea">{{.Alt}}</textarea>
+<span class="hale"><button class="btn">{{if $.Poster}}Save{{else}}Add{{end}}</button>{{if $.Poster}} <button class="btn" name="remove" value="1" formnovalidate>Take it off</button>{{end}}</span></p>
 {{template "fylgja" (index .Notes "poster")}}
 </form>
 </section>
 <section class="rute rute-styr">
 <h2 class="section-title">Place</h2>
-<form id="stad" method="post" action="/where/{{$.Key}}" hx-post="/where/{{$.Key}}" hx-target="#hending" hx-select="#hending" hx-swap="outerHTML">
+<form class="setningsskjema" id="stad" method="post" action="/where/{{$.Key}}" hx-post="/where/{{$.Key}}" hx-target="#hending" hx-select="#hending" hx-swap="outerHTML">
 {{template "csrf" $.CSRF}}
-<div class="form-group"><input type="text" name="location" lang="no" aria-label="Name of the place" value="{{.Where}}"></div>
-<div class="form-group"><label for="stad-address">Address</label>
-<input id="stad-address" type="text" name="address" lang="no" placeholder="Storgata 1, Oslo" value="{{.Address}}"></div>
-<div class="form-group"><label for="stad-pin">Map pin</label>
-<input id="stad-pin" type="text" name="pin" placeholder="A link from a map" value="{{.Pin}}"></div>
-<p class="knappar"><button class="btn">Save</button></p>
+<p class="setning"><span class="hale">At <input type="text" name="location" class="felt" lang="no" placeholder="the hall" aria-label="Name of the place" value="{{.Where}}">,</span>
+<span class="hale"><input type="text" name="address" class="felt" lang="no" placeholder="Storgata 1, Oslo" aria-label="Address" value="{{.Address}}">,</span>
+<span class="hale">pinned at <input type="text" name="pin" class="felt" placeholder="a link from a map" aria-label="Coordinates, or a link from a map" value="{{.Pin}}">. <button class="btn">Save</button></span></p>
 {{template "fylgja" (index .Notes "stad")}}
 </form>
 </section>
@@ -760,12 +732,10 @@
 {{with .Papers}}<ul class="gruppeliste">{{range .}}
 <li class="grupperad"><span class="gruppenamn">{{.Title}}</span>{{template "takav" (dict "Do" "/papers/" "Key" $.Key "Value" .Href "Name" .Title "CSRF" $.CSRF)}}</li>{{end}}
 </ul>{{end}}
-<form id="papir" method="post" enctype="multipart/form-data" action="/papers/{{$.Key}}" hx-post="/papers/{{$.Key}}" hx-encoding="multipart/form-data" hx-target="#hending" hx-select="#hending" hx-swap="outerHTML">
+<form class="setningsskjema" id="papir" method="post" enctype="multipart/form-data" action="/papers/{{$.Key}}" hx-post="/papers/{{$.Key}}" hx-encoding="multipart/form-data" hx-target="#hending" hx-select="#hending" hx-swap="outerHTML">
 {{template "csrf" $.CSRF}}
-<div class="form-group"><input type="file" name="file" aria-label="File" required></div>
-<div class="form-group"><label for="papir-title">Title</label>
-<input id="papir-title" type="text" name="title" lang="no" placeholder="Consent form"></div>
-<p class="knappar"><button class="btn">Add</button></p>
+<p class="setning"><input type="file" name="file" class="felt" aria-label="File" required>
+<span class="hale">called <input type="text" name="title" class="felt" lang="no" placeholder="Consent form" aria-label="Title">. <button class="btn">Add</button></span></p>
 {{template "fylgja" (index .Notes "papir")}}
 </form>
 </section>
@@ -776,14 +746,11 @@
 {{with .Questions}}<ul class="gruppeliste">{{range .}}
 <li class="grupperad"><span class="gruppenamn">{{.Text}}</span> <span class="gruppetal">{{if eq .Kind "yesno"}}yes or no{{else}}in words{{end}}, {{if eq .When "during"}}on the day{{else}}before{{end}}</span>{{template "takav" (dict "Do" "/ask/" "Key" $.Key "Value" .ID "Name" .Text "CSRF" $.CSRF)}}</li>{{end}}
 </ul>{{end}}
-<form id="sporsmal" method="post" action="/ask/{{$.Key}}" hx-post="/ask/{{$.Key}}" hx-target="#hending" hx-select="#hending" hx-swap="outerHTML">
+<form class="setningsskjema" id="sporsmal" method="post" action="/ask/{{$.Key}}" hx-post="/ask/{{$.Key}}" hx-target="#hending" hx-select="#hending" hx-swap="outerHTML">
 {{template "csrf" $.CSRF}}
-<div class="form-group"><input type="text" name="text" aria-label="Question" required lang="no" autocomplete="off" placeholder="Any allergies?"></div>
-<div class="form-group"><span class="detail-label" id="t-kind">Answered</span>
-<div class="faner brytar" role="radiogroup" aria-labelledby="t-kind"><label class="fane"><input type="radio" name="kind" value="text" checked>In words</label><label class="fane"><input type="radio" name="kind" value="yesno">Yes or no</label></div></div>
-<div class="form-group"><span class="detail-label" id="t-when">When</span>
-<div class="faner brytar" role="radiogroup" aria-labelledby="t-when"><label class="fane"><input type="radio" name="when" value="before" checked>Before</label><label class="fane"><input type="radio" name="when" value="during">On the day</label></div></div>
-<p class="knappar"><button class="btn">Add</button></p>
+<p class="setning"><span class="hale">Ask <input type="text" name="text" class="felt" required lang="no" autocomplete="off" placeholder="Any allergies?" aria-label="Question">,</span>
+<span class="hale">answered <select name="kind" class="felt" aria-label="Answered"><option value="text">in words</option><option value="yesno">yes or no</option></select>,</span>
+<span class="hale"><select name="when" class="felt" aria-label="When"><option value="before">before</option><option value="during">on the day</option></select>. <button class="btn">Add</button></span></p>
 {{template "fylgja" (index .Notes "sporsmal")}}
 </form>
 </section>
@@ -838,18 +805,21 @@
 
 {{define "fylgja"}}<p class="fylgja{{if .Bad}} gale{{end}}" role="status">{{.Msg}}</p>{{end}}
 
-{{/* When people hear again (remindpage.go): the fields, and one
-     event's form around them. The group's stand on its Run page. */}}
+{{/* When people hear again (remindpage.go): the group's as fields on
+     its Run page, and one event's as a sentence. */}}
 {{define "paaminningsfelt"}}{{if .Asked}}<div class="form-group"><label for="nudge1">Ask again those who have not answered</label>
 <select id="nudge1" name="nudge1">{{range .Nudges}}<option value="{{.Step}}"{{if eq .Step $.Nudge1}} selected{{end}}>{{upperFirst .Name}}</option>{{end}}</select></div>
 <div class="form-group"><label for="nudge2">And once more</label>
 <select id="nudge2" name="nudge2">{{range .Nudges}}<option value="{{.Step}}"{{if eq .Step $.Nudge2}} selected{{end}}>{{upperFirst .Name}}</option>{{end}}</select></div>{{end}}
 <div class="form-group"><label for="remind">Remind those coming</label>
 <select id="remind" name="remind">{{range .Ahead}}<option value="{{.Step}}"{{if eq .Step $.Remind}} selected{{end}}>{{upperFirst .Name}}</option>{{end}}</select></div>{{end}}
-{{define "paaminning"}}<form id="paaminning" method="post" action="{{.Action}}" hx-post="{{.Action}}" hx-target="#hending" hx-select="#hending" hx-swap="outerHTML">
+{{define "paaminning"}}<form class="setningsskjema" id="paaminning" method="post" action="{{.Action}}" hx-post="{{.Action}}" hx-target="#hending" hx-select="#hending" hx-swap="outerHTML">
 {{template "csrf" .CSRF}}
-{{template "paaminningsfelt" .}}
-<p class="knappar"><button class="btn">Save</button>{{if .Own}} <button class="btn" name="group" value="1">Use the group's</button>{{end}}</p>
+<p class="setning">{{if .Asked}}Ask those who have not answered again
+<select name="nudge1" class="felt" aria-label="First reminder to those who have not answered">{{range .Nudges}}<option value="{{.Step}}"{{if eq .Step $.Nudge1}} selected{{end}}>{{.Name}}</option>{{end}}</select>
+<span class="hale">and <select name="nudge2" class="felt" aria-label="Second reminder to those who have not answered">{{range .Nudges}}<option value="{{.Step}}"{{if eq .Step $.Nudge2}} selected{{end}}>{{.Name}}</option>{{end}}</select>,</span>
+and remind{{else}}Remind{{end}} those coming
+<span class="hale"><select name="remind" class="felt" aria-label="Reminder to those coming">{{range .Ahead}}<option value="{{.Step}}"{{if eq .Step $.Remind}} selected{{end}}>{{.Name}}</option>{{end}}</select>. <button class="btn">Save</button></span>{{if .Own}} <button class="btn" name="group" value="1">Use the group's</button>{{end}}</p>
 {{template "fylgja" .Note}}
 </form>{{end}}
 
@@ -890,19 +860,16 @@
 <button class="btn-danger" aria-label="Take off {{.Name}}">&times;</button>
 </form>{{end}}
 
-{{/* One person's form: a sentence a line, yes and no as two
-     buttons, words as a field. */}}
-{{define "svarskjema"}}{{with .F}}<form class="svarskjema" id="{{.ID}}" method="post" action="/reply/{{$.Key}}" hx-post="/reply/{{$.Key}}" hx-target="#hending" hx-select="#hending" hx-swap="outerHTML">
+{{/* One person's form: a sentence a line, the question and then its
+     answer, and Send after the last. */}}
+{{define "svarskjema"}}{{with .F}}<form class="setningsskjema svarskjema" id="{{.ID}}"{{if $.Many}} aria-label="{{if .Self}}You{{else}}{{.Who.Name}}{{end}}"{{end}} method="post" action="/reply/{{$.Key}}" hx-post="/reply/{{$.Key}}" hx-target="#hending" hx-select="#hending" hx-swap="outerHTML">
 {{template "csrf" $.CSRF}}
 <input type="hidden" name="for" value="{{.Who.ID}}">
-{{$id := .ID}}{{if $.Many}}<p class="stadnamn" lang="no">{{if .Self}}You{{else}}{{.Who.Name}}{{end}}</p>{{end}}
-{{range .Lines}}<div class="form-group">
-{{if eq .Q.Kind "yesno"}}<span class="detail-label" id="{{$id}}-{{.Q.ID}}" lang="no">{{.Q.Text}}</span>
-<div class="faner brytar" role="radiogroup" aria-labelledby="{{$id}}-{{.Q.ID}}"><label class="fane"><input type="radio" name="q-{{.Q.ID}}" value="yes"{{if eq .Value "yes"}} checked{{end}}>Yes</label><label class="fane"><input type="radio" name="q-{{.Q.ID}}" value="no"{{if eq .Value "no"}} checked{{end}}>No</label></div>
-{{else}}<label for="{{$id}}-{{.Q.ID}}" lang="no">{{.Q.Text}}</label>
-<input id="{{$id}}-{{.Q.ID}}" type="text" name="q-{{.Q.ID}}" lang="no" value="{{.Value}}">{{end}}
-</div>{{end}}
-<p class="knappar"><button class="btn">Send</button></p>
+{{$id := .ID}}{{$last := len (slice .Lines 1)}}{{if $.Many}}<p class="stadnamn" lang="no">{{if .Self}}You{{else}}{{.Who.Name}}{{end}}</p>{{end}}
+{{range $i, $l := .Lines}}<p class="setning"><label for="{{$id}}-{{.Q.ID}}" lang="no">{{.Q.Text}}</label>
+<span class="hale">{{if eq .Q.Kind "yesno"}}<select id="{{$id}}-{{.Q.ID}}" name="q-{{.Q.ID}}" class="felt"><option value="">yes or no</option><option value="yes"{{if eq .Value "yes"}} selected{{end}}>yes</option><option value="no"{{if eq .Value "no"}} selected{{end}}>no</option></select>
+{{- else}}<input id="{{$id}}-{{.Q.ID}}" type="text" name="q-{{.Q.ID}}" class="felt" lang="no" value="{{.Value}}">{{end}}
+{{- if eq $i $last}} <button class="btn">Send</button>{{end}}</span></p>{{end}}
 {{template "fylgja" .Note}}
 </form>{{end}}{{end}}
 
@@ -931,10 +898,7 @@
 <input type="text" name="name" class="felt" required autocomplete="name" placeholder="your name" aria-label="Your name">,
 and I'm starting
 <input type="text" name="group" class="felt" required placeholder="Thursday badminton" aria-label="Name of the group">.</p>
-<p class="setning">
-<select name="mode" class="felt" aria-label="How people take part">{{range .Modes}}<option value="{{.Mode}}">{{.Name}}</option>{{end}}</select>.
-<button class="btn-primary">Start with a passkey</button>
-</p>
+<p class="setning"><span class="hale"><select name="mode" class="felt" aria-label="How people take part">{{range .Modes}}<option value="{{.Mode}}">{{.Name}}</option>{{end}}</select>. <button class="btn-primary">Start it</button></span></p>
 <p class="fylgja{{if .Err}} gale{{end}}" role="status">{{.Err}}</p>
 </form>{{end}}
 
@@ -985,13 +949,9 @@ and I'm starting
 {{template "tittelfelt" (dict "Name" "group" "Value" "" "Label" "Name of the group" "Empty" "New group" "Must" true)}}
 {{template "err" .}}
 </section>
-<div class="rute rute-fot"><button class="btn-primary">Start it</button></div>
+<div class="rute setningsskjema">
+<p class="setning"><span class="hale"><select name="mode" class="felt" aria-label="How people take part">{{range .Modes}}<option value="{{.Mode}}">{{.Name}}</option>{{end}}</select>. <button class="btn-primary">Start it</button></span></p>
 </div>
-<div class="spalte spalte-a">
-<section class="rute">
-<h2 class="section-title" id="t-mode">Taking part</h2>
-<div class="faner brytar" role="radiogroup" aria-labelledby="t-mode">{{range $i, $m := .Modes}}<label class="fane"><input type="radio" name="mode" value="{{.Mode}}"{{if not $i}} checked{{end}}>{{.Short}}</label>{{end}}</div>
-</section>
 </div>
 </form>
 {{template "foot" .}}{{end}}
@@ -1019,9 +979,7 @@ and{{end}}
 <select name="self" class="felt" aria-label="Who takes part"><option value="on">I take part myself</option><option value="">I only answer for children</option></select>.</p>
 <p class="setning">Children I answer for:
 <input type="text" name="child" class="felt" placeholder="a name" aria-label="A child's name">
-<input type="text" name="child" class="felt" placeholder="another" aria-label="Another child">.
-<button class="btn-primary">{{if .SignedIn}}Join{{else}}Join with a passkey{{end}}</button>
-</p>
+<span class="hale"><input type="text" name="child" class="felt" placeholder="another" aria-label="Another child">. <button class="btn-primary">{{if .SignedIn}}Join{{else}}Join with a passkey{{end}}</button></span></p>
 <p class="fylgja{{if .Err}} gale{{end}}" role="status">{{.Err}}</p>
 </form>
 {{end}}
@@ -1208,8 +1166,7 @@ hours ahead of now.
 <form class="setningsskjema" method="post" action="{{.Action}}">
 {{template "csrf" .CSRF}}
 <p class="setning">My code is
-<input type="text" name="code" class="felt" required autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="abcd-efgh-jkmn" aria-label="Recovery code">.
-<button class="btn-primary">Get back in</button></p>
+<span class="hale"><input type="text" name="code" class="felt" required autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="abcd-efgh-jkmn" aria-label="Recovery code">. <button class="btn-primary">Get back in</button></span></p>
 <p class="fylgja{{if .Err}} gale{{end}}" role="status">{{.Err}}</p>
 </form>
 </div>

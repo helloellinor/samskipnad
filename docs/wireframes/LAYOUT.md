@@ -17,7 +17,9 @@ All of them are built (2026-12-22): `cmd/samskipnad/product.html` and
 
 The page inset is the house's own (`--sidefyll`).
 
-The page is at most 90rem wide, centred. A column is never narrower
+The page is at most 90rem wide, centred, and so are the header, the
+dock and the foot (`--breidd`): the logo stands over the page's left
+edge on any screen. Check at 1800 px too. A column is never narrower
 than a phone's tile (22rem), which is why two columns start at 48rem
 and three at 80rem. Text, controls and posters keep their phone sizes
 at every width: a tile gets wider or spans more, its contents never
@@ -34,9 +36,13 @@ get smaller.
   wireframes' square corners were only drawing.
 - No heading over a field for the same thing: the page's title is the
   field, and a lone field in a tile has the tile's name for a label.
-- Every form is labels over fields, and a yes or no is a switch. Only
-  the way in (starting a group signed out, joining by a link, a
-  recovery code) is still a sentence.
+- A form is a sentence with its fields in it (`.setningsskjema`), and
+  the button ends it. The button is tied to the last field (`.hale`),
+  so it never stands alone on a line; under a big field (a poster's
+  words) it stands on the left edge. This is the house's way and the
+  user's wish: do not turn these into labels over fields.
+- Settings with one Save for the whole page (Run the group, You) are
+  labels over fields, and a yes or no there is a switch.
 - A list of people is two columns of names; more than eight fold into
   a row of faces and one line that opens the list in the tile.
 - No copy that explains. A tile shows state (a link, a number, what
@@ -131,10 +137,7 @@ Group (`/g/{gid}`: D's week and E's board)
 
 New event (`/create`; its title is the heading)
 
-    390:  head / when / where / group / taking part / create
-    768:  h: head, create, then a: when
-          b: where, group, then c: taking part, below b
-    1280: h, then a | b | c side by side
+    every width: the head, then one sentence that ends in Create
 
 Run the group (F, `/g/{gid}/run`; its name is the heading)
 

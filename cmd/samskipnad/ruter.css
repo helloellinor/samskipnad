@@ -7,7 +7,13 @@
    Buttons, tabs, fields and headings are the house's (kjernekraft);
    here only how tiles sit, the answer switch, and the chat. */
 
-main:has(.ruter) { max-width: 90rem; }
+/* One width for the header, the page, the dock and the foot, on every
+   page. The house's own is its week grid's (70rem); tiles want more. A
+   page wider than its header leaves the logo hanging inside it. */
+:root { --breidd: 90rem; }
+/* The house stops this column at its cards' width. There are no such
+   cards here, so it goes to the page's right edge. */
+.heimespalte-sida { max-width: none; }
 
 .ruter {
   display: grid;
@@ -213,19 +219,45 @@ label.fane { position: relative; }
 }
 .rute .form-group > select { width: 100%; }
 .form-group > .brytar { width: 100%; }
-/* An event's form, one for each you answer for: the name over its
-   questions, and the next one well clear of it. */
-.svarskjema > .stadnamn { margin-bottom: .75rem; }
-.svarskjema + .svarskjema { margin-top: 2rem; }
-/* A day and a clock beside each other; the end's own pair shows only
-   when "until" is the length. */
-.tidrad {
-  display: grid; gap: 0 .75rem;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+/* ---- a sentence to fill in ----
+   The house's .setningsskjema. A tail (.hale) stays on one line: a
+   word and its field and the comma after it, or the last field and
+   the button that ends the sentence, so a button never stands alone
+   on a line of its own. */
+.hale {
+  display: inline-flex; align-items: baseline; max-width: 100%;
+  white-space: pre; /* keeps the space between a word and its field */
 }
-.rute .tidrad > .form-group { margin-bottom: var(--rom-4); }
-.tidrad-til { display: none; }
-.rute:has(option[value="-1"]:checked) .tidrad-til { display: grid; }
+.setning { max-width: 100%; }
+.hale > * { flex: none; }
+.hale > .felt { flex: 0 1 auto; max-width: none; }
+/* Fields as tall as the words want, so two lines never touch. */
+.setning .felt { box-sizing: border-box; line-height: 1.5; }
+.setning input.felt:not([type="file"]), .setning select.felt {
+  height: 1.875rem;
+}
+.setning .felt-tal { appearance: textfield; }
+.setning .felt-tal::-webkit-inner-spin-button {
+  appearance: none; margin: 0;
+}
+.svarskjema input.felt { min-width: 11rem; }
+.rute .setningsskjema, .rute.setningsskjema { gap: .5rem; }
+/* "until [day] at [time]" shows only when "until" is the length. */
+.setningsskjema .til { display: none; }
+.setningsskjema:has(option[value="-1"]:checked) .til {
+  display: inline;
+}
+/* What a poster shows can be long: a field as wide as the column,
+   as tall as its words. */
+.setning textarea.felt {
+  display: block; width: 100%; max-width: none; margin-bottom: .5rem;
+  padding: .4rem; line-height: 1.4; resize: none;
+}
+.setning textarea + .hale > :first-child { margin-left: 0; }
+.setning label { font: inherit; color: inherit; }
+/* An event's form, one for each you answer for, the next one well
+   clear of the last. */
+.svarskjema + .svarskjema { margin-top: 2rem; }
 /* A status line takes room when it has something to say. */
 .rute > .fylgja, .rute > form > .fylgja, .form-group > .fylgja {
   min-height: 0;
@@ -237,8 +269,8 @@ label.fane { position: relative; }
 .rute .form-group + .knappar { margin-top: 0; }
 .rute > .gruppeliste + form { margin-top: 1.25rem; }
 /* A file to choose: the house's button, then the file's name. */
-.form-group > input[type="file"] {
-  width: 100%; padding: 0 0 .25rem; border: 0;
+.form-group > input[type="file"], .setning input[type="file"].felt {
+  width: 100%; max-width: 100%; padding: 0 0 .25rem; border: 0;
   background: none; box-shadow: none;
   font: inherit; font-size: .95rem; color: var(--blekk-lys);
 }

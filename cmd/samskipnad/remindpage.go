@@ -2,9 +2,10 @@ package main
 
 // The organizer's say over reminders (schedule.go): on the event
 // page for one event, and on the group's Run page (rungroup.go) for
-// every event without its own. Both are the same three lists: ask
-// again those who have not answered, and once more, and remind those
-// coming.
+// every event without its own. The event's is one sentence: "Ask
+// those who have not answered again [3 days before] and [the day
+// before], and remind those coming [3 hours before]." The group's is
+// the same three lists as fields.
 //
 //	/reminders/{key}   one event's ("group" puts back the group's)
 
