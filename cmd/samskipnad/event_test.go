@@ -245,6 +245,16 @@ func TestEventPage(t *testing.T) {
 	if !strings.Contains(page, `value="Nuts"`) {
 		t.Error("the answer is not in the form")
 	}
+	if !strings.Contains(page, `name="q-q1" value="no" checked`) {
+		t.Error("the yes or no is not on what was answered")
+	}
+	// Two children, two forms: every field has its own label.
+	for _, id := range []string{"aksel-q2", "emil-q2"} {
+		if strings.Count(page, `for="skjema-`+id+`"`) != 1 ||
+			strings.Count(page, `id="skjema-`+id+`"`) != 1 {
+			t.Error("no label of its own:", id)
+		}
+	}
 	n := logLength()
 	form("ola", "/reply/camp", url.Values{"for": {"emil"},
 		"q-q1": {"no"}, "q-q2": {"Nuts"}})
