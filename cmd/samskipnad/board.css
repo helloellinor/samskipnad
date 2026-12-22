@@ -13,9 +13,11 @@
 .merknad, .merknad.opplysing { --merknadsfarge: var(--haarlina); }
 
 /* Sending an event: fields the width of the column. */
-.sendeskjema input[type="text"], .sendeskjema textarea {
+.sendeskjema input[type="text"],
+.sendeskjema textarea:not(.tittelfelt) {
   width: 100%;
 }
+.sendeskjema > .heimehovud { margin-bottom: 1.75rem; }
 .sendeskjema .form-row { display: flex; flex-wrap: wrap;
   gap: 0 var(--rom-4); }
 /* The queue: a poster at a column's width, then the words. */

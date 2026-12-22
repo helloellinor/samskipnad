@@ -5,6 +5,7 @@ package main
 // first three on the page itself; everyone fills in the form, for
 // themselves and for each child they answer for.
 //
+//	/title/{key}   its title, written over where it stands
 //	/where/{key}   the place: words, address, a pin pasted from a map
 //	/papers/{key}  a file put on the event, or taken off
 //	/ask/{key}     a question put on the form, or taken off
@@ -91,6 +92,7 @@ func formsFor(st State, o Occurrence, c weekCard,
 
 // editData is the organizer's side of the page.
 type editData struct {
+	Title               string
 	Where, Address, Pin string
 	Alt                 string // the poster's words
 	Questions           []Question
@@ -105,6 +107,7 @@ func editFor(ev Event, notes map[string]note) editData {
 	if p := placeOf(ev); p.Pin {
 		e.Pin = p.Lat + ", " + p.Lon
 	}
+	e.Title = oneLine(notes["tittel"].typed("title", ev.Title))
 	place := notes["stad"]
 	e.Where = place.typed("location", e.Where)
 	e.Address = place.typed("address", e.Address)
@@ -185,6 +188,24 @@ func (a *App) answerForm(w W, r R, key, form string, err error,
 		n = note{sentence(err.Error()), true, r.Form}
 	}
 	a.eventPage(w, r, key, map[string]note{form: n})
+}
+
+// title renames the event: its title on the page is the field.
+func (a *App) title(w W, r R) {
+	a.change(w, r, "tittel", func(ev *Event) error {
+		ev.Title = oneLine(r.FormValue("title"))
+		return goodTitle(ev.Title)
+	})
+}
+
+func goodTitle(s string) error {
+	switch {
+	case s == "":
+		return errNoTitle
+	case len([]rune(s)) > maxTitle:
+		return errLongTitle
+	}
+	return nil
 }
 
 var errNoPin = errors.New(

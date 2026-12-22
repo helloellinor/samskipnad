@@ -12,7 +12,7 @@ package main
 //	/svar/{key}     the Answer tile for one event (a fragment)
 //	/groups         your groups; /g/{gid} is one of them
 //	/g/{gid}/run    running it, for its organizers (rungroup.go)
-//	/create         a new event, written as one sentence
+//	/create         a new event; its title is the page's heading
 //	/e/{key}        one event, with who's coming in tabs
 //	/dokk/{key}     the dock, for a visitor who may answer
 //	/answer         an answer; replies with what it was sent from
@@ -68,7 +68,7 @@ type choice struct {
 // a camp, a tournament weekend, a trip.
 const untilEnd = -1
 
-// The choices inside the new-event sentence.
+// The choices in the new-event form.
 var (
 	lengths = []choice{{30, "for 30 minutes"}, {45, "for 45 minutes"},
 		{60, "for an hour"}, {90, "for an hour and a half"},
@@ -124,6 +124,7 @@ func (a *App) routes(mux *http.ServeMux) {
 	h("POST /join/{invite}", a.join)
 	h("POST /answer", a.answer)
 	h("GET /you", a.you)
+	h("POST /title/{key...}", a.title)
 	h("POST /where/{key...}", a.where)
 	h("POST /papers/{key...}", a.papers)
 	h("POST /poster/{key...}", a.poster)
@@ -333,7 +334,7 @@ func (a *App) you(w W, r R) {
 		}
 	})
 	d := map[string]any{
-		"Title": me.Name, "Kids": kids, "Tab": "you",
+		"Title": me.Name, "Kids": folkOf(kids), "Tab": "you",
 		"Feed":  a.feedLink(r, personFeed(me.ID)),
 		"Codes": a.sec.CodesLeft(me.ID),
 		"Back":  r.FormValue("back") != "", "Err": r.FormValue("err"),
@@ -353,7 +354,7 @@ func (a *App) you(w W, r R) {
 
 func (a *App) newGroup(w W, r R) {
 	const back = "/?start=1"
-	name := strings.TrimSpace(r.FormValue("group"))
+	name := oneLine(r.FormValue("group"))
 	mode := r.FormValue("mode")
 	if name == "" || modeName(mode) == "" {
 		fail(w, r, back, errNoGroup)
@@ -449,6 +450,7 @@ func (a *App) group(w W, r R) {
 		for _, id := range g.Members {
 			people = append(people, whoIs(st, id))
 		}
+		byName(people)
 		now := time.Now()
 		var rows []weekCard
 		for _, ev := range sortedEvents(st) {
@@ -467,8 +469,9 @@ func (a *App) group(w W, r R) {
 		sortCards(rows)
 		d = map[string]any{
 			"Title": g.Name, "G": g, "Wing": wing(g.ID),
-			"Organizer": org, "People": people, "Rows": rows,
-			"Err": r.FormValue("err"), "Tab": "groups",
+			"Organizer": org, "Rows": rows,
+			"People": folkOf(people),
+			"Err":    r.FormValue("err"), "Tab": "groups",
 		}
 		if len(rows) > 0 {
 			d["Next"] = rows[0]
@@ -505,9 +508,9 @@ func (a *App) waitingFor(gid string) int {
 	}))
 }
 
-// ---------- a new event, as one sentence ----------
+// ---------- a new event ----------
 
-// eventForm is what the sentence shows: the groups you may choose
+// eventForm is what the form shows: the groups you may choose
 // from, and whatever was typed, so a refusal keeps it.
 type eventForm struct {
 	Mine                     []Group
@@ -612,7 +615,7 @@ func (a *App) create(w W, r R) {
 	g := pick(mine, r.FormValue("g"))
 	f := newEventForm(mine, g)
 	f.CSRF = a.ses.Token(r)
-	f.Title = r.FormValue("title")
+	f.Title = oneLine(r.FormValue("title"))
 	f.Date, f.Time = r.FormValue("date"), r.FormValue("time")
 	f.Where, f.Max = r.FormValue("location"), r.FormValue("max")
 	f.Join = r.FormValue("join")
@@ -622,7 +625,7 @@ func (a *App) create(w W, r R) {
 		f.EndDate, f.EndTime = d, r.FormValue("endtime")
 	}
 
-	// eventFromForm reads the developer page's fields; the sentence
+	// eventFromForm reads the developer page's fields; this form
 	// says the same things in fewer of them.
 	r.Form.Set("g", g.ID)
 	r.Form.Set("start", f.Date+"T"+f.Time)
@@ -640,6 +643,9 @@ func (a *App) create(w W, r R) {
 		r.Form.Set("public", "on") // anyone can come: say so openly
 	}
 	var ev Event
+	if err == nil {
+		err = goodTitle(f.Title)
+	}
 	if err == nil {
 		ev, err = eventFromForm(r)
 	}
@@ -758,6 +764,10 @@ func (a *App) eventPage(w W, r R, key string, notes map[string]note) {
 				"/e/" + key + "?fane=" + t.Key, n, false})
 		}
 		tabs[on].On = true
+		list := by[tabs[on].Key]
+		if tabs[on].Key != "waiting" {
+			byName(list)
+		}
 		// The answers are on the page itself (the Answer tile), so
 		// the dock stays shut here.
 		dock := dockFor(st, o, me.ID)
@@ -765,7 +775,7 @@ func (a *App) eventPage(w W, r R, key string, notes map[string]note) {
 		d = map[string]any{
 			"Title": ev.Title, "C": dock.C,
 			"SvarNote": notes["svar"],
-			"Tabs":     tabs, "List": by[tabs[on].Key],
+			"Tabs":     tabs, "List": folkOf(list),
 			"Summary": summary(ev.JoinMode, ev.MaxAttendees, count),
 			"Tab":     "week", "Key": key, "Org": org,
 			"Err":    r.FormValue("err"),
@@ -1483,9 +1493,11 @@ var productHTML string
 
 // Our own scripts: making and using passkeys (passkey.js), marking
 // the header link for pages below a section (seksjon.js), and the Copy
-// buttons (kopi.js).
+// buttons (kopi.js), titles you write in (tittel.js), and lists of
+// people (folk.js).
 //
-//go:embed passkey.js seksjon.js kopi.js board.css ruter.css
+//go:embed passkey.js seksjon.js kopi.js tittel.js folk.js
+//go:embed board.css ruter.css
 var scripts embed.FS
 
 var product = template.Must(template.New("").Funcs(template.FuncMap{

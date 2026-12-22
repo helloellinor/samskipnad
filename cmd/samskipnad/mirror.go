@@ -601,6 +601,9 @@ func (m *Mirror) event(ev Event) error {
 	if err != nil {
 		return err
 	}
+	if err := m.named(owner, room, ev.Title, ""); err != nil {
+		return err
+	}
 	via := map[string]any{"via": []string{m.server}}
 	steps := []struct {
 		in, typ, key string
