@@ -159,8 +159,7 @@ func TestAnswerTile(t *testing.T) {
 	st := newSite(t)
 	ola := st.visitor("ola")
 	marked := func(page string) int {
-		return strings.Count(page,
-			`aria-pressed="true" class="dagmerke`)
+		return strings.Count(page, ` data-valt>`)
 	}
 	// The week starts on the first that asks, shut on a phone.
 	_, week := ola.get("/")
@@ -172,7 +171,7 @@ func TestAnswerTile(t *testing.T) {
 		t.Error("the row does not say who has not answered")
 	}
 	const tileOf = `<a class="btn" href="/e/match">Open the event`
-	const mark = `id="merke-match" aria-pressed="true"`
+	const mark = `href="/?vald=match" aria-current="true"`
 	// Picking a row opens the tile, and marks that row and no other.
 	_, week = ola.get("/?vald=match")
 	if marked(week) != 1 || !strings.Contains(week, mark) {
@@ -190,7 +189,7 @@ func TestAnswerTile(t *testing.T) {
 	// the row, and how many answers are missing in the head.
 	_, week = ola.get("/")
 	missing := answersToGive(week)
-	const camp = `id="merke-camp" aria-pressed="true"`
+	const camp = `href="/?vald=camp" aria-current="true"`
 	f := url.Values{"csrf": {ola.token()}, "event": {"camp"},
 		"for": {"emil"}, "status": {"declined"}, "page": {"week"}}
 	_, week = ola.post("/answer", f, "HX-Request", "true")

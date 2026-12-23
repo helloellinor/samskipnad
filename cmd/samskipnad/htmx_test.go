@@ -3,6 +3,8 @@ package main
 // What every htmx form on a page keeps to.
 
 import (
+	"fmt"
+	"net/http"
 	"regexp"
 	"strings"
 	"testing"
@@ -30,6 +32,103 @@ func TestFormsShutWhileSent(t *testing.T) {
 	}
 	if n < 10 {
 		t.Errorf("only %d forms looked at", n)
+	}
+}
+
+var (
+	openTag = regexp.MustCompile(
+		`<(a|form|button|div)\b([^>"']|"[^"]*"|'[^']*')*>`)
+	hxRequest = regexp.MustCompile(` hx-(get|post)=`)
+)
+
+// <main> boosts what is in it. What asks by itself says where the
+// answer goes, or it would take <main>'s place; and what is no page,
+// or changes who is signed in, is left to the browser.
+func TestBoost(t *testing.T) {
+	whole := []string{" download", ".Webcal}}", "data-passkey=\"new\"",
+		`action="/signout"`, `action="{{.Action}}" hx-boost`}
+	n := 0
+	for _, tag := range openTag.FindAllString(productHTML, -1) {
+		if hxRequest.MatchString(tag) {
+			for _, a := range []string{"hx-target=", "hx-select="} {
+				if !strings.Contains(tag, a) {
+					t.Errorf("no %s: %.150s", a, tag)
+				}
+			}
+		}
+		for _, w := range whole {
+			if !strings.Contains(tag, w) {
+				continue
+			}
+			n++
+			if !strings.Contains(tag, `hx-boost="false"`) {
+				t.Errorf("htmx would take this: %.150s", tag)
+			}
+		}
+	}
+	if n < 8 {
+		t.Errorf("only %d tags for the browser itself", n)
+	}
+}
+
+// Fetched ahead, a page is kept for a moment; otherwise never.
+func TestPreloadIsKept(t *testing.T) {
+	ola := newSite(t).visitor("ola")
+	res, _ := ola.get("/groups")
+	if got := res.Header.Get("Cache-Control"); got != "" {
+		t.Errorf("a page: %q", got)
+	}
+	req, _ := http.NewRequest("GET", ola.site.srv.URL+"/groups", nil)
+	req.Header.Set("HX-Preloaded", "true")
+	res, _ = ola.do(req)
+	if got := res.Header.Get("Cache-Control"); !strings.HasPrefix(got,
+		"private, max-age=") {
+		t.Errorf("fetched ahead: %q", got)
+	}
+}
+
+// Fifty lines, and more by the link; what the page then asks for
+// brings as many.
+func TestOlderLines(t *testing.T) {
+	st := newSite(t)
+	for i := range 120 {
+		err := st.app.s.Append("kari", OpMessage, Message{Group: "g12",
+			Event: "match", Body: fmt.Sprintf("line %d.", i)})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	ola := st.visitor("ola")
+	lines := func(page string) int {
+		return strings.Count(page, `class="prat-line"`)
+	}
+	for _, c := range []struct {
+		path, older string
+		n           int
+	}{
+		{"/e/match", "/e/match?n=100", 50},
+		{"/e/match?n=100", "/e/match?n=150", 100},
+		{"/e/match?chat", "/e/match?chat&amp;n=100", 50},
+	} {
+		_, page := ola.get(c.path)
+		if lines(page) != c.n ||
+			!strings.Contains(page, `href="`+c.older+`"`) {
+			t.Errorf("%s: %d lines, or no link to %s", c.path,
+				lines(page), c.older)
+		}
+	}
+	_, page := ola.get("/e/match?n=1000")
+	if lines(page) < 120 || strings.Contains(page, `id="eldre"`) {
+		t.Errorf("all of them: %d, or still a link", lines(page))
+	}
+	f := answer(ola.token())
+	f.Set("body", "One more")
+	_, said := ola.post("/chat?e=match", f, "HX-Request", "true",
+		linesHeader, "100", "HX-Current-URL",
+		st.srv.URL+"/e/match?chat")
+	if lines(said) != 100 ||
+		!strings.Contains(said, `href="/e/match?chat&amp;n=150"`) {
+		t.Errorf("after a new line: %d lines", lines(said))
 	}
 }
 

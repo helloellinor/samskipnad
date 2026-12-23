@@ -16,7 +16,7 @@ var (
 	feedOnPage = regexp.MustCompile(
 		`value="(http://[^"]+/ical/[\w-]+\.ics)"`)
 	webcalOnPage = regexp.MustCompile(
-		`<a class="btn" href="(webcal://[^"]+)">`)
+		`<a class="btn" href="(webcal://[^"]+)" hx-boost="false">`)
 )
 
 // feedOn is the calendar link a page shows, as a path on the site.

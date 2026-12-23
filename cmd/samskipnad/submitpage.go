@@ -94,7 +94,7 @@ func (a *App) submit(w W, r R) {
 		a.renderSubmit(w, r, f)
 		return
 	}
-	http.Redirect(w, r, "/you?sent=1#submissions", http.StatusSeeOther)
+	moveTo(w, r, "/you?sent=1#submissions")
 }
 
 // newSubmission makes a waiting submission of what the form says,
