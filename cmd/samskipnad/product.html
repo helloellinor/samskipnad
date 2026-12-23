@@ -44,6 +44,12 @@
 <link rel="preload" href="/static/fonts/Ubuntu-R.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/css/kjernekraft.css">
 <link rel="stylesheet" href="/static/samskipnad/ruter.css">
+{{/* No page is kept in the browser: Back asks the server, so it shows
+     how things stand now, and nothing is left after signing out. */}}
+<meta name="htmx-config" content='{"historyCacheSize":0,"historyRestoreAsHxRequest":false}'>
+<script src="/static/samskipnad/lib/htmx.min.js" defer></script>
+<script src="/static/samskipnad/lib/preload.min.js" defer></script>
+<script src="/static/samskipnad/melding.js" defer></script>
 <script src="/static/js/kjernekraft.js" defer></script>
 <script src="/static/samskipnad/passkey.js" defer></script>
 <script src="/static/samskipnad/seksjon.js" defer></script>
@@ -117,7 +123,8 @@
 <div class="auth-controls"><a class="user-name" href="/you" data-seksjon="/you"{{if eq .Tab "you"}} aria-current="page"{{end}}>{{.Me.Name}}</a></div>
 {{else}}<div class="auth-controls"><button type="button" class="btn" data-passkey="signin">Sign in</button><p class="fylgja" role="status"></p></div>{{end}}
 </div></header>
-<main>{{with .Sheet}}<link rel="stylesheet" href="{{.}}">{{end}}{{end}}
+<p class="melding" id="melding" role="alert" hidden></p>
+<main hx-history-elt>{{with .Sheet}}<link rel="stylesheet" href="{{.}}">{{end}}{{end}}
 
 {{define "foot"}}</main>
 <footer class="botnlina"><div class="botninnhald">
@@ -826,13 +833,14 @@ and remind{{else}}Remind{{end}} those coming
 {{/* The chat: the same as the room in Matrix (chat.go). The list asks
      again every three seconds and gets 204 until something is new; the
      form stands outside it, so a new line never takes what you are
-     typing. Sending brings the whole section back, form emptied. */}}
+     typing. The field is kept (hx-preserve) when the page around it is
+     drawn again; only a message sent empties it. */}}
 {{define "prat"}}<div class="prat" id="prat">
 <h2 class="section-title">Chat</h2>
 <div class="prat-skjerm"><div class="prat-rull" tabindex="0" role="region" aria-label="Messages">{{template "pratliste" .}}</div></div>
 {{if .CanSay}}<form class="prat-skriv" method="post" action="/chat?e={{.E}}&amp;g={{.G}}" hx-post="/chat?e={{.E}}&amp;g={{.G}}" hx-target="#prat" hx-select="#prat" hx-swap="outerHTML">
 {{template "csrf" .CSRF}}
-<input type="text" name="body" required maxlength="4000" autocomplete="off" placeholder="Message" aria-label="Message">
+<input type="text" name="body" id="prat-felt-{{.E}}{{.G}}"{{if not .Sent}} hx-preserve{{end}} required maxlength="4000" autocomplete="off" placeholder="Message" aria-label="Message">
 <button class="btn">Send</button>
 </form>
 {{if .Note.Msg}}{{template "fylgja" .Note}}{{end}}{{end}}
@@ -840,7 +848,7 @@ and remind{{else}}Remind{{end}} those coming
 
 {{/* Lines in runs: one name and face over a person's lines that
      follow within ten minutes, your own to the right (chat.go). */}}
-{{define "pratliste"}}<div id="pratliste" hx-get="/chat?e={{.E}}&amp;g={{.G}}&amp;after={{.Last}}" hx-trigger="every 3s" hx-target="this" hx-select="#pratliste" hx-swap="outerHTML" aria-live="polite">
+{{define "pratliste"}}<div id="pratliste" data-stille hx-get="/chat?e={{.E}}&amp;g={{.G}}&amp;after={{.Last}}" hx-trigger="every 3s" hx-target="this" hx-select="#pratliste" hx-swap="outerHTML" aria-live="polite">
 {{with .Runs}}<ol class="prat-runar">{{range .}}
 {{with .Day}}<li class="prat-dag">{{.}}</li>{{end}}
 <li class="prat-run{{if .Mine}} mi{{end}}">

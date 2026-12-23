@@ -34,15 +34,15 @@ func styleRoutes(mux *http.ServeMux, dir string) {
 		}
 	})
 	// One script too, the way kjernekraft serves it (skriptet.go), but
-	// only the parts that work without kjernekraft's server: htmx and
-	// preload, the error swap, the header's light band and sticky
-	// layers, and the page change that moves aria-current. The dock is
-	// drawn by this server, so dokk.js stays out.
+	// only the parts that work without kjernekraft's server: the
+	// header's light band and sticky layers, and the page change that
+	// moves aria-current. The dock is drawn by this server, so dokk.js
+	// stays out. htmx is our own copy (lib/), and so is what is said
+	// when a request fails (melding.js).
 	mux.HandleFunc("GET /static/js/kjernekraft.js", func(w W, r R) {
 		w.Header().Set("Content-Type",
 			"text/javascript; charset=utf-8")
-		for _, f := range []string{"htmx.min.js", "htmx-preload.js",
-			"feil.js", "ljosband.js", "klistrelag.js",
+		for _, f := range []string{"ljosband.js", "klistrelag.js",
 			"sideskift.js"} {
 			b, err := os.ReadFile(filepath.Join(static, "js", f))
 			if err == nil {

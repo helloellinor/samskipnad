@@ -23,7 +23,6 @@ import (
 	"fmt"
 	"log"
 	"math/big"
-	"net/http"
 	"os"
 	"regexp"
 	"strings"
@@ -273,7 +272,7 @@ func (l *Links) unlink(person string) (string, error) {
 func (a *App) linkMatrix(w W, r R) {
 	me, ok := a.me(r)
 	if !ok || a.links == nil || a.mx == nil {
-		http.Redirect(w, r, "/", http.StatusSeeOther)
+		toSignIn(w, r)
 		return
 	}
 	now := time.Now()

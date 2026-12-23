@@ -150,7 +150,7 @@ func answersOf(st State, o Occurrence) []answered {
 func (a *App) change(w W, r R, form string, fn func(*Event) error) {
 	me, ok := a.me(r)
 	if !ok {
-		http.Redirect(w, r, "/", http.StatusSeeOther)
+		toSignIn(w, r)
 		return
 	}
 	key := r.PathValue("key")
@@ -300,7 +300,7 @@ func (a *App) ask(w W, r R) {
 func (a *App) reply(w W, r R) {
 	me, ok := a.me(r)
 	if !ok {
-		http.Redirect(w, r, "/", http.StatusSeeOther)
+		toSignIn(w, r)
 		return
 	}
 	key := r.PathValue("key")

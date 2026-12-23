@@ -15,6 +15,25 @@
    cards here, so it goes to the page's right edge. */
 .heimespalte-sida { max-width: none; }
 
+/* What is said when a request comes to nothing (melding.js): over the
+   page, so it is seen wherever you are on it, and nothing moves. */
+.melding {
+  position: fixed; z-index: 30; left: 50%; bottom: 1.5rem;
+  translate: -50% 0;
+  width: max-content; max-width: min(30rem, 100vw - 2rem);
+  margin: 0; padding: .75rem 1.125rem; box-sizing: border-box;
+  color: var(--aatvaring); background: var(--flate);
+  border: 1px solid var(--aatvaring); border-radius: .5rem;
+  box-shadow: var(--skugge-flytande);
+}
+.melding[hidden] { display: none; }
+/* On a phone the answers are at the foot, so it goes to the head. */
+@media (max-width: 47.99rem) {
+  .melding {
+    bottom: auto; top: calc(var(--sidehovud-hogd, 4rem) + .75rem);
+  }
+}
+
 .ruter {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
