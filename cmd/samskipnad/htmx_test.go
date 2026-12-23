@@ -47,7 +47,7 @@ func TestChatRowGoesAlong(t *testing.T) {
 	f := answer(kari.token())
 	f.Set("body", "On our way")
 	_, said := kari.post("/chat?e=match", f, "HX-Request", "true")
-	_, list := kari.get("/chat?e=match&after=0")
+	_, list := kari.get("/chat?e=match")
 	for _, out := range []string{said, list} {
 		if !strings.Contains(out, row) ||
 			!strings.Contains(out, "Kari (coach): On our way") {

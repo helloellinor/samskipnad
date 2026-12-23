@@ -208,6 +208,7 @@ func main() {
 // links and recovery codes.
 func (a *App) allRoutes(mux *http.ServeMux) {
 	a.routes(mux)
+	a.liveRoutes(mux)
 	a.publicRoutes(mux)
 	a.boardRoutes(mux)
 	a.submitRoutes(mux)

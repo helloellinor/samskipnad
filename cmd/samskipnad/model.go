@@ -373,9 +373,37 @@ type Store struct {
 	mu      sync.Mutex
 	log     []Entry
 	state   State
-	persist func(Entry) error // nil: memory only
-	after   []func(Entry)     // told of each new entry
-	now     func() time.Time  // nil: time.Now; a test's clock
+	persist func(Entry) error      // nil: memory only
+	after   []func(Entry)          // told of each new entry
+	now     func() time.Time       // nil: time.Now; a test's clock
+	watch   map[chan struct{}]bool // open pages (live.go)
+}
+
+// Watch gives a bell that rings when the log has grown, and how to
+// take it down. It rings once for many entries nobody has looked at.
+func (s *Store) Watch() (<-chan struct{}, func()) {
+	bell := make(chan struct{}, 1)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.watch == nil {
+		s.watch = map[chan struct{}]bool{}
+	}
+	s.watch[bell] = true
+	return bell, func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		delete(s.watch, bell)
+	}
+}
+
+// Seq is the number of the newest entry.
+func (s *Store) Seq() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.log) == 0 {
+		return 0
+	}
+	return s.log[len(s.log)-1].Seq
 }
 
 // Listen replays the log so far to fn, then tells it of each new
@@ -446,6 +474,12 @@ func (s *Store) Append(by, op string, v any) error {
 	s.log = append(s.log, e)
 	s.state.apply(e)
 	after := s.after
+	for bell := range s.watch {
+		select {
+		case bell <- struct{}{}:
+		default: // rung already
+		}
+	}
 	s.mu.Unlock()
 	// Outside the lock: a listener may read the state.
 	for _, fn := range after {

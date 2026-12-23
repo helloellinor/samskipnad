@@ -276,6 +276,16 @@ itself is marked `data-stille`: it fails quietly, and never moves the
 page. The browser keeps no pages (`historyCacheSize` 0), so Back asks
 the server. htmx is our own copy, in `lib/`.
 
+An open page hears when something changes: one stream, `/live`
+(server-sent events, `live.go`), opened by `<body>` while you are
+signed in. It carries names and never content. The region that listens
+for a name (`hx-trigger="sse:…"`) then asks for itself again, with your
+own rights. The region knows which log entry it was drawn after
+(`#nr`), so news of your own press does not fetch twice. A line that
+breaks is caught up from there. A proxy in front must pass the stream
+on unbuffered. Over plain HTTP/1.1 a browser holds six connections to
+one address, so the seventh tab waits; HTTP/2 (Tailscale's) has room.
+
 The header is kjernekraft's without the studio's ring mark; the word
 alone is Samskipnad's.
 
@@ -555,10 +565,9 @@ Store.check decides, as it does for the web.
 
 **Chat.** A text message in an event's room or a group's chat is a
 new op, `message.post`, in that chat. The event page and the group
-page show the same chat (`chat.go`): the list asks every three
-seconds with htmx (`hx-trigger="every 3s"`), and gets 204, which
-htmx leaves alone, until something is new. What is said on the web
-goes to Matrix as the person who said it.
+page show the same chat (`chat.go`), and the list asks again when the
+page's stream says there is a new line (`live.go`). What is said on
+the web goes to Matrix as the person who said it.
 
 **Answering from Element (or any client).** For each sitting of an
 event the bot posts a question in the event's room, once: for a
