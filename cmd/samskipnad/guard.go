@@ -56,6 +56,12 @@ func (g *Guard) ServeHTTP(w W, r R) {
 	h.Set("Content-Security-Policy", "frame-ancestors 'self'")
 	h.Set("Referrer-Policy", "same-origin")
 	h.Set("X-Content-Type-Options", "nosniff")
+	if r.Header.Get(backgroundHeader) != "" && g.ses.Who(r) == "" {
+		// A page that asks for itself again. Some addresses have
+		// something for a stranger too, and that is another page.
+		toSignIn(w, r)
+		return
+	}
 	switch {
 	case r.Method == http.MethodGet, r.Method == http.MethodHead,
 		r.Method == http.MethodOptions,

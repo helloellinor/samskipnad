@@ -41,9 +41,24 @@
     });
   }
 
+  // Drawn because the page asked by itself (live.go), while you may be
+  // in the middle of sending: what is sent is a draft until its own
+  // answer comes, and a button that asks or waits is left alone.
+  let byItself = false;
+  document.addEventListener("htmx:beforeSwap", (e) => {
+    byItself = !!e.detail.requestConfig?.elt.matches("[data-stille]");
+  });
+  const busy = "[data-spor], [data-ventar], [data-disabled-by-htmx]";
+
   const draws = Idiomorph.defaults.callbacks;
   draws.beforeNodeMorphed = (old, next) => {
+    if (byItself && old.matches?.(busy)) return false;
     if (!isField(old)) return;
+    if (byItself) {
+      keep.delete(old);
+      if (now(old) !== drawn(old) && now(old) !== now(next)) keep.add(old);
+      return;
+    }
     keep.delete(old);
     if (old.type === "file") {
       if (sent.has(old)) old.value = "";

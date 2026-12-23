@@ -185,7 +185,7 @@ func (a *App) render(w W, r R, name string, d map[string]any) {
 	me, ok := a.me(r)
 	for k, v := range map[string]any{
 		"Tab": "", "Err": "", "Me": me, "Host": r.Host,
-		"Self": r.URL.RequestURI(), "Dock": dockData{},
+		"Seq": a.s.Seq(), "Dock": dockData{},
 		"SignedIn": ok, "Passkeys": a.pk.count(me.ID),
 		"CSRF": a.ses.Token(r)} {
 		if _, ok := d[k]; !ok {
@@ -259,6 +259,10 @@ func whoIs(st State, id string) who {
 func (a *App) home(w W, r R) {
 	me, ok := a.me(r)
 	switch {
+	case !ok && hx(r) && r.FormValue("vald") != "":
+		// A row pressed on a week whose sign-in is gone: the front
+		// page has no such part to give back.
+		toSignIn(w, r)
 	case !ok:
 		a.render(w, r, "landing", map[string]any{
 			"Title": "Samskipnad", "Modes": modes,
@@ -437,6 +441,7 @@ func (a *App) group(w W, r R) {
 	me, ok := a.me(r)
 	gid := r.PathValue("gid")
 	var d map[string]any
+	seq := a.s.Seq()
 	a.s.Read(func(st State, _ []Entry) {
 		g, exists := st.Groups[gid]
 		if !exists || !ok || !st.Related(gid, me.ID) {
@@ -469,6 +474,7 @@ func (a *App) group(w W, r R) {
 			"Organizer": org, "Rows": rows,
 			"People": folkOf(people),
 			"Err":    r.FormValue("err"), "Tab": "groups",
+			"Seq": seq, "Live": liveName(liveGroup, gid),
 		}
 		if len(rows) > 0 {
 			d["Next"] = rows[0]
@@ -729,6 +735,7 @@ func (a *App) eventPage(w W, r R, key string, notes map[string]note) {
 		return
 	}
 	var d map[string]any
+	seq := a.s.Seq()
 	a.s.Read(func(st State, _ []Entry) {
 		o, ok := see(st, key, me.ID)
 		if !ok {
@@ -775,8 +782,8 @@ func (a *App) eventPage(w W, r R, key string, notes map[string]note) {
 			"Tabs":     tabs, "List": folkOf(list),
 			"Summary": summary(ev.JoinMode, ev.MaxAttendees, count),
 			"Tab":     "week", "Key": key, "Org": org,
-			"Err":    r.FormValue("err"),
-			"Self":   pageSelf(r, "/e/"+key),
+			"Err": r.FormValue("err"),
+			"Seq": seq, "Live": liveName(liveGroup, ev.Group),
 			"Place":  placeOf(ev),
 			"Papers": papersOf(ev),
 			"Forms":  formsFor(st, o, dock.C, notes),
@@ -812,9 +819,12 @@ func (a *App) eventPage(w W, r R, key string, notes map[string]note) {
 }
 
 // shownTab is the list an event page shows: the one asked for, or,
-// when a form on the page was sent, the one that was open then.
+// when a form on the page was sent, or the page asks again by itself
+// (live.go), the one that was open then.
 func shownTab(r R) string {
-	if t := r.FormValue("fane"); t != "" || r.Method == "GET" {
+	t := r.FormValue("fane")
+	asked := r.Method == "GET" && r.Header.Get(backgroundHeader) == ""
+	if t != "" || asked {
 		return t
 	}
 	u, err := url.Parse(r.Header.Get("HX-Current-URL"))
@@ -822,15 +832,6 @@ func shownTab(r R) string {
 		return ""
 	}
 	return u.Query().Get("fane")
-}
-
-// pageSelf is where a page fetches itself again. Drawn as the answer
-// to a post, that is still the page's own address.
-func pageSelf(r R, page string) string {
-	if r.Method == http.MethodGet {
-		return r.URL.RequestURI()
-	}
-	return page
 }
 
 // ---------- the dock ----------
@@ -1143,6 +1144,7 @@ func (a *App) tile(r R, key, me string) (answerTile, bool) {
 func (a *App) week(w W, r R, me Person, said note) {
 	lists := map[string][]weekCard{}
 	var groups []groupRow
+	seq := a.s.Seq()
 	a.s.Read(func(st State, _ []Entry) {
 		groups = groupRows(st, me.ID)
 		now := time.Now()
@@ -1186,6 +1188,7 @@ func (a *App) week(w W, r R, me Person, said note) {
 		"Title": "Your week", "Hello": "Hi, " + firstName(me.Name),
 		"Sections": sections, "Groups": groups, "Missing": missing,
 		"Err": r.FormValue("err"), "Tab": "week",
+		"Seq": seq, "Live": liveWeek,
 	}
 	if len(soon) > 0 {
 		d["Next"] = soon[0]

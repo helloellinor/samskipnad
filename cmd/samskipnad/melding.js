@@ -33,12 +33,18 @@
   document.addEventListener("htmx:beforeSend", (e) => {
     if (!quiet(e)) say("");
   });
+  // What a page fetches by itself is asked for again in a while, by an
+  // event of its own ("igjen", again) in its hx-trigger.
+  const again = (e) => setTimeout(
+    () => htmx.trigger(e.detail.elt, "igjen"), 4000);
   document.addEventListener("htmx:responseError", (e) => {
     if (!quiet(e)) say(words(e.detail.xhr));
+    else if (e.detail.xhr.status >= 500) again(e);
   });
   for (const lost of ["htmx:sendError", "htmx:timeout"]) {
     document.addEventListener(lost, (e) => {
-      if (!quiet(e)) say("No answer. Check your connection and try again.");
+      if (quiet(e)) again(e);
+      else say("No answer. Check your connection and try again.");
     });
   }
   // Back and forward ask the server; if it cannot answer, the browser

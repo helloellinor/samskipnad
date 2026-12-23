@@ -5,19 +5,17 @@ package main
 // person who wrote it (mirror.go), and what members write there comes
 // here (appservice.go).
 //
-//	GET  /chat?e={uid}&after={seq}   the lines, when there are new ones
-//	GET  /chat?g={gid}&after={seq}   the same, for a group's own chat
-//	POST /chat?e={uid}               something said
-//	     /prat                       the same, under its Norwegian name
+//	GET  /chat?e={uid}   the lines
+//	GET  /chat?g={gid}   the same, for a group's own chat
+//	POST /chat?e={uid}   something said
+//	     /prat           the same, under its Norwegian name
 //
-// The list asks again every three seconds (htmx, hx-trigger="every
-// 3s"). It says which line it has last, and the answer is 204, which
-// htmx leaves alone, until there is a newer one. The form is outside
-// the list, so nobody loses what they are typing.
+// The list asks again when the page's stream says there is a new line
+// (live.go). The form is outside the list, so nobody loses what they
+// are typing.
 
 import (
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -48,7 +46,7 @@ type chatData struct {
 	E, G   string // the event, or the group with no event
 	Lines  []chatLine
 	Runs   []chatRun
-	Last   int // the newest line's seq; the list asks for later ones
+	Live   string // what the stream calls this chat (live.go)
 	CanSay bool
 	Note   note
 	Row    bool   // the phone's row goes along, out of band
@@ -110,7 +108,7 @@ func initial(name string) string {
 // chatFor is the chat of an event (uid) or of a group (uid ""), as
 // `me` sees it. ok is false when me may not see it.
 func chatFor(st State, gid, uid, me string) (chatData, bool) {
-	d := chatData{E: uid}
+	d := chatData{E: uid, Live: liveChatName(gid, uid)}
 	if uid == "" {
 		d.G = gid
 	}
@@ -128,9 +126,6 @@ func chatFor(st State, gid, uid, me string) (chatData, bool) {
 	d.CanSay = st.checkMessage(me, Message{Group: gid, Event: uid,
 		Body: "."}) == nil
 	all := st.Chat[chatKey(gid, uid)]
-	if n := len(all); n > 0 {
-		d.Last = all[n-1].Seq
-	}
 	if len(all) > chatShown {
 		all = all[len(all)-chatShown:]
 	}
@@ -166,21 +161,17 @@ func (a *App) chatLines(w W, r R) {
 		toSignIn(w, r)
 		return
 	}
-	after, _ := strconv.Atoi(r.FormValue("after"))
 	var d chatData
 	a.s.Read(func(st State, _ []Entry) {
 		gid, uid := chatPlace(st, r)
 		d, ok = chatFor(st, gid, uid, me.ID)
 	})
-	switch {
-	case !ok:
+	if !ok {
 		http.NotFound(w, r)
-	case d.Last <= after && r.FormValue("after") != "":
-		w.WriteHeader(http.StatusNoContent)
-	default:
-		d.Row = true
-		fragment(w, "pratliste", d)
+		return
 	}
+	d.Row = true
+	fragment(w, "pratliste", d)
 }
 
 func (a *App) chatSay(w W, r R) {

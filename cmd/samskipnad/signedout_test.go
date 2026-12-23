@@ -46,13 +46,20 @@ func TestSignInGone(t *testing.T) {
 		t.Errorf("a browser on its own: %d to %q", res.StatusCode,
 			res.Header.Get("Location"))
 	}
-	// What the page fetches by itself never moves it.
-	res = get("/chat?e=match", "HX-Request", "true",
-		backgroundHeader, "1")
-	if res.StatusCode != http.StatusUnauthorized ||
-		res.Header.Get("HX-Redirect") != "" {
-		t.Errorf("in the background: %d, HX-Redirect %q",
-			res.StatusCode, res.Header.Get("HX-Redirect"))
+	res = get("/?vald=match", "HX-Request", "true")
+	if res.Header.Get("HX-Redirect") != signInAt {
+		t.Error("htmx, a row on the week: no HX-Redirect")
+	}
+	// What the page fetches by itself never moves it, also where a
+	// stranger would get a page.
+	for _, path := range []string{"/chat?e=match", "/", "/e/cafe"} {
+		res = get(path, "HX-Request", "true", backgroundHeader, "1")
+		if res.StatusCode != http.StatusUnauthorized ||
+			res.Header.Get("HX-Redirect") != "" {
+			t.Errorf("%s in the background: %d, HX-Redirect %q",
+				path, res.StatusCode,
+				res.Header.Get("HX-Redirect"))
+		}
 	}
 }
 
@@ -72,7 +79,8 @@ func TestOwnHtmx(t *testing.T) {
 	v := newSite(t).visitor("")
 	_, page := v.get("/")
 	for _, f := range []string{"lib/htmx.min.js", "lib/preload.min.js",
-		"lib/morph.min.js", "utkast.js", "melding.js"} {
+		"lib/morph.min.js", "lib/sse.min.js",
+		"utkast.js", "melding.js"} {
 		src := "/static/samskipnad/" + f
 		if !strings.Contains(page, `src="`+src+`"`) {
 			t.Errorf("%s is not on the page", src)

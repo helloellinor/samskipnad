@@ -50,6 +50,7 @@
 <script src="/static/samskipnad/lib/htmx.min.js" defer></script>
 <script src="/static/samskipnad/lib/preload.min.js" defer></script>
 <script src="/static/samskipnad/lib/morph.min.js" defer></script>
+<script src="/static/samskipnad/lib/sse.min.js" defer></script>
 <script src="/static/samskipnad/melding.js" defer></script>
 <script src="/static/samskipnad/ventar.js" defer></script>
 <script src="/static/samskipnad/stadfest.js" defer></script>
@@ -111,7 +112,7 @@
 .poster { margin: 0 0 var(--rom-4); max-width: 36rem; }
 .poster img { display: block; width: 100%; height: auto; }
 </style>
-</head><body hx-ext="morph">
+</head><body{{if .SignedIn}} hx-ext="morph, sse" sse-connect="/live?after={{.Seq}}"{{else}} hx-ext="morph"{{end}}>
 {{template "merke_defs"}}
 {{/* The header is kjernekraft's, without the studio's ring mark: the
      word alone is Samskipnad's. Someone not signed in gets the word
@@ -354,8 +355,17 @@
 
 {{/* Your week: the head, one list, the Answer tile for the row picked,
      your groups. One region: see the top of this file. */}}
+{{/* A part of a page that asks for itself again when the stream says so
+     (live.go), unless it was drawn after that already (#nr): then the
+     news was your own doing. Someone pressing something goes first
+     (hx-sync), and none of this is for what is inside it
+     (hx-disinherit). */}}
+{{define "live"}} data-stille hx-trigger="sse:{{.Live}}[detail.lastEventId>document.getElementById('nr').value] delay:100ms, igjen" hx-target="this" hx-select="{{if eq .Tab "groups"}}#gruppe{{else if .Key}}#hending{{else}}#vike{{end}}" hx-swap="morph:outerHTML" hx-sync="this:abort" hx-disinherit="*"{{end}}
+{{define "nr"}}<input type="hidden" id="nr" value="{{.Seq}}">{{end}}
+
 {{define "week"}}{{template "head" .}}
-<div class="ruter ruter-vike" id="vike">
+<div class="ruter ruter-vike" id="vike" hx-get="/" hx-include="#valt, #shut"{{template "live" .}}>
+{{template "nr" .}}{{with .Tile}}{{with .C}}<input type="hidden" id="valt" name="vald" value="{{.Key}}">{{end}}<input type="hidden" id="shut" name="shut" value="{{if .Idle}}1{{end}}">{{end}}
 <div class="spalte spalte-h">
 <section class="rute rute-hovud" id="vikehovud">
 <h1 class="page-title">{{.Hello}}</h1>
@@ -415,7 +425,8 @@
      a row that opens /g/{gid}?chat. What an organizer sets is on the
      Run page. */}}
 {{define "group"}}{{template "head" .}}
-<div class="ruter ruter-gruppe">
+<div class="ruter ruter-gruppe" id="gruppe" hx-get="/g/{{.G.ID}}"{{template "live" .}}>
+{{template "nr" .}}
 <div class="spalte spalte-h">
 <section class="rute rute-hovud">
 <h1 class="page-title" lang="no">{{.G.Name}}</h1>
@@ -678,7 +689,8 @@
      row that opens /e/{key}?chat. Every form on the page posts with
      htmx and gets #hending back. */}}
 {{define "event"}}{{template "head" .}}
-<div class="ruter ruter-hending" id="hending">
+<div class="ruter ruter-hending" id="hending" hx-get="/e/{{.Key}}"{{template "live" .}}>
+{{template "nr" .}}
 <div class="spalte spalte-a">
 {{with .C}}<section class="rute rute-hovud">
 {{with $.Edit}}<form id="tittel" method="post" action="/title/{{$.Key}}" novalidate hx-post="/title/{{$.Key}}" hx-trigger="change, submit" hx-target="#hending" hx-select="#hending" hx-swap="morph:outerHTML">
@@ -834,9 +846,9 @@ and remind{{else}}Remind{{end}} those coming
 </form>{{end}}
 
 {{/* The chat: the same as the room in Matrix (chat.go). The list asks
-     again every three seconds and gets 204 until something is new; the
-     form stands outside it, so a new line never takes what you are
-     typing. New lines take the phone's row along (hx-swap-oob). */}}
+     again when the stream says there is a new line (live.go); the form
+     stands outside it, so a new line never takes what you are typing.
+     New lines take the phone's row along (hx-swap-oob). */}}
 {{define "prat"}}<div class="prat" id="prat">
 <h2 class="section-title">Chat</h2>
 <div class="prat-skjerm"><div class="prat-rull" tabindex="0" role="region" aria-label="Messages">{{template "pratliste" .}}</div></div>
@@ -850,7 +862,7 @@ and remind{{else}}Remind{{end}} those coming
 
 {{/* Lines in runs: one name and face over a person's lines that
      follow within ten minutes, your own to the right (chat.go). */}}
-{{define "pratliste"}}{{if .Row}}{{template "pratsist" .}}{{end}}<div id="pratliste" data-stille hx-get="/chat?e={{.E}}&amp;g={{.G}}&amp;after={{.Last}}" hx-trigger="every 3s" hx-target="this" hx-select="#pratliste" hx-swap="morph:outerHTML" aria-live="polite">
+{{define "pratliste"}}{{if .Row}}{{template "pratsist" .}}{{end}}<div id="pratliste" data-stille hx-get="/chat?e={{.E}}&amp;g={{.G}}" hx-trigger="sse:{{.Live}} delay:100ms, igjen" hx-target="this" hx-select="#pratliste" hx-swap="morph:outerHTML" aria-live="polite">
 {{with .Runs}}<ol class="prat-runar">{{range .}}
 {{with .Day}}<li class="prat-dag">{{.}}</li>{{end}}
 <li class="prat-run{{if .Mine}} mi{{end}}">

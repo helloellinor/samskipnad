@@ -904,13 +904,9 @@ func TestChatOnThePage(t *testing.T) {
 	}
 	_, page := do("ola", "GET", "/e/match", nil)
 	if !strings.Contains(page, `id="pratliste"`) ||
-		!strings.Contains(page, `hx-trigger="every 3s"`) {
+		!strings.Contains(page, `hx-trigger="sse:`+
+			liveChatName("g12", "match")+" ") {
 		t.Fatal("no live chat on the event page")
-	}
-	// Nothing new: 204, and htmx leaves the list alone.
-	if code, _ := do("ola", "GET", "/chat?e=match&after=0",
-		nil); code != 204 {
-		t.Errorf("nothing new: %d", code)
 	}
 	code, body := do("ola", "POST", "/chat?e=match",
 		url.Values{"body": {"Who brings the ball?"}})
@@ -918,15 +914,12 @@ func TestChatOnThePage(t *testing.T) {
 		t.Fatalf("say: %d %s", code, body)
 	}
 	// Then something from Matrix arrives, and the list shows it.
-	var last int
-	s.Read(func(_ State, l []Entry) { last = len(l) })
 	s.Append("nora", OpMessage, Message{Group: "g12", Event: "match",
 		Body: "Sofie does.", Matrix: "$x:elsewhere.org"})
-	code, body = do("ola", "GET",
-		fmt.Sprintf("/chat?e=match&after=%d", last), nil)
+	code, body = do("ola", "GET", "/chat?e=match", nil)
 	if code != 200 || !strings.Contains(body, "Sofie does.") ||
 		!strings.Contains(body, "Matrix") {
-		t.Errorf("after: %d %s", code, body)
+		t.Errorf("from Matrix: %d %s", code, body)
 	}
 	// The party is private: Amir sees no chat, and cannot post.
 	if code, _ := do("amir", "GET", "/chat?e=party", nil); code != 404 {
