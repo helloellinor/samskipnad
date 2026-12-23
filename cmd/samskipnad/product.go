@@ -323,7 +323,7 @@ func (s sample) card(ident string) weekCard {
 func (a *App) you(w W, r R) {
 	me, ok := a.me(r)
 	if !ok {
-		http.Redirect(w, r, "/", http.StatusSeeOther)
+		toSignIn(w, r)
 		return
 	}
 	var kids []who
@@ -421,7 +421,7 @@ func groupRows(st State, me string) []groupRow {
 func (a *App) groups(w W, r R) {
 	me, ok := a.me(r)
 	if !ok {
-		http.Redirect(w, r, "/", http.StatusSeeOther)
+		toSignIn(w, r)
 		return
 	}
 	var rows []groupRow
@@ -584,7 +584,7 @@ func pick(mine []Group, gid string) Group {
 func (a *App) createForm(w W, r R) {
 	me, ok := a.me(r)
 	if !ok {
-		http.Redirect(w, r, "/", http.StatusSeeOther)
+		toSignIn(w, r)
 		return
 	}
 	mine := a.mine(me.ID)
@@ -603,7 +603,7 @@ func (a *App) createForm(w W, r R) {
 func (a *App) create(w W, r R) {
 	me, ok := a.me(r)
 	if !ok {
-		http.Redirect(w, r, "/", http.StatusSeeOther)
+		toSignIn(w, r)
 		return
 	}
 	mine := a.mine(me.ID)
@@ -723,7 +723,7 @@ func (a *App) eventPage(w W, r R, key string, notes map[string]note) {
 			a.visitorEvent(w, r, key, Person{}) {
 			return
 		}
-		http.Redirect(w, r, "/", http.StatusSeeOther)
+		toSignIn(w, r)
 		return
 	}
 	// Someone not in the group sees a public event as a visitor
@@ -1419,7 +1419,7 @@ func sortCards(cs []weekCard) {
 func (a *App) answer(w W, r R) {
 	me, ok := a.me(r)
 	if !ok {
-		http.Redirect(w, r, "/", http.StatusSeeOther)
+		toSignIn(w, r)
 		return
 	}
 	rsvp := RSVP{
@@ -1494,9 +1494,11 @@ var productHTML string
 // Our own scripts: making and using passkeys (passkey.js), marking
 // the header link for pages below a section (seksjon.js), and the Copy
 // buttons (kopi.js), titles you write in (tittel.js), and lists of
-// people (folk.js).
+// people (folk.js), what is said when a request fails (melding.js),
+// and htmx itself (lib/README.md).
 //
-//go:embed passkey.js seksjon.js kopi.js tittel.js folk.js
+//go:embed passkey.js seksjon.js kopi.js tittel.js folk.js melding.js
+//go:embed lib/*.js
 //go:embed board.css ruter.css
 var scripts embed.FS
 

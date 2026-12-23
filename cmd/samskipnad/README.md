@@ -260,6 +260,13 @@ reason under the title; one that works moves you to the group with `HX-Location`
 `<script>` in the templates. Names people typed carry `lang="no"`,
 so the titles hyphenate long words the way kjernekraft's do.
 
+When a request fails, the page stays as it was and `melding.js` says
+why at the foot of the window. A sign-in that has run out is met in
+one place, `signedout.go` (`HX-Redirect`). What a page fetches by
+itself is marked `data-stille`: it fails quietly, and never moves the
+page. The browser keeps no pages (`historyCacheSize` 0), so Back asks
+the server. htmx is our own copy, in `lib/`.
+
 The header is kjernekraft's without the studio's ring mark; the word
 alone is Samskipnad's.
 

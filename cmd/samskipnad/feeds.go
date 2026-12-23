@@ -88,7 +88,7 @@ func (a *App) feed(w W, r R) {
 func (a *App) newPersonFeed(w W, r R) {
 	me, ok := a.me(r)
 	if !ok {
-		http.Redirect(w, r, "/", http.StatusSeeOther)
+		toSignIn(w, r)
 		return
 	}
 	_, err := a.sec.NewFeed(personFeed(me.ID))

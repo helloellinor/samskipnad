@@ -51,6 +51,7 @@ type chatData struct {
 	Last   int // the newest line's seq; the list asks for later ones
 	CanSay bool
 	Note   note
+	Sent   bool   // just now, from here: the field comes back empty
 	CSRF   string // the form's token (guard.go)
 }
 
@@ -162,7 +163,7 @@ func chatPlace(st State, r R) (gid, uid string) {
 func (a *App) chatLines(w W, r R) {
 	me, ok := a.me(r)
 	if !ok {
-		http.NotFound(w, r)
+		toSignIn(w, r)
 		return
 	}
 	after, _ := strconv.Atoi(r.FormValue("after"))
@@ -184,7 +185,7 @@ func (a *App) chatLines(w W, r R) {
 func (a *App) chatSay(w W, r R) {
 	me, ok := a.me(r)
 	if !ok {
-		http.Redirect(w, r, "/", http.StatusSeeOther)
+		toSignIn(w, r)
 		return
 	}
 	var gid, uid string
@@ -210,6 +211,7 @@ func (a *App) chatSay(w W, r R) {
 		http.NotFound(w, r)
 		return
 	}
+	d.Sent = err == nil
 	if err != nil {
 		d.Note = note{Msg: sentence(err.Error()), Bad: true}
 	}

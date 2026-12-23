@@ -79,7 +79,14 @@ func (g *Guard) ServeHTTP(w W, r R) {
 		http.Error(w, fileTooBig, http.StatusRequestEntityTooLarge)
 		return
 	}
-	if why := g.refuse(w, r); why != "" {
+	why := g.refuse(w, r)
+	if why == wrongToken && hx(r) && g.ses.Who(r) == "" {
+		// The page was drawn for someone signed in, and the sign-in
+		// has run out since: the way in, not a page that is too old.
+		toSignIn(w, r)
+		return
+	}
+	if why != "" {
 		log.Printf("refused %s %s: %s", r.Method, r.URL.Path, why)
 		http.Error(w, tooOld, http.StatusForbidden)
 		return
@@ -104,10 +111,12 @@ func (g *Guard) refuse(w W, r R) string {
 	}
 	want := g.ses.Token(r)
 	if !hmac.Equal([]byte(sent), []byte(want)) {
-		return "no token, or the wrong one"
+		return wrongToken
 	}
 	return ""
 }
+
+const wrongToken = "no token, or the wrong one"
 
 // maxUpload is the largest body a form with a file may send: the file
 // (a paper or a poster, 10 MB) and the form around it.

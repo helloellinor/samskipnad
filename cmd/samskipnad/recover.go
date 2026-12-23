@@ -94,7 +94,7 @@ func (a *App) recoverRoutes(mux *http.ServeMux) {
 func (a *App) newCodes(w W, r R) {
 	me, ok := a.me(r)
 	if !ok {
-		http.Redirect(w, r, "/", http.StatusSeeOther)
+		toSignIn(w, r)
 		return
 	}
 	codes, err := a.sec.NewCodes(me.ID)

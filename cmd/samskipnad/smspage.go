@@ -71,7 +71,7 @@ var channels = []struct{ Channel, Name string }{
 func (a *App) setNumber(w W, r R) {
 	me, ok := a.me(r)
 	if !ok {
-		http.Redirect(w, r, "/", http.StatusSeeOther)
+		toSignIn(w, r)
 		return
 	}
 	r.ParseForm()
