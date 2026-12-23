@@ -1495,9 +1495,11 @@ var productHTML string
 // the header link for pages below a section (seksjon.js), and the Copy
 // buttons (kopi.js), titles you write in (tittel.js), and lists of
 // people (folk.js), what is said when a request fails (melding.js),
-// and htmx itself (lib/README.md).
+// what shows while one is on its way (ventar.js), the second press
+// (stadfest.js), and htmx itself (lib/README.md).
 //
 //go:embed passkey.js seksjon.js kopi.js tittel.js folk.js melding.js
+//go:embed ventar.js stadfest.js
 //go:embed lib/*.js
 //go:embed board.css ruter.css
 var scripts embed.FS
