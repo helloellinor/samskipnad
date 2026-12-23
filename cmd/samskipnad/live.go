@@ -12,6 +12,7 @@ package main
 //	vike             something on your week
 //	gruppe-{hash}    anything but chat in that group
 //	prat-{hash}      a new line in that chat
+//	nytt             any of these: what the newest number is (nytt.js)
 //
 // The template names them in hx-trigger="sse:…". Every event's id is
 // the newest log entry it covers, so a browser that lost the line says
@@ -32,6 +33,7 @@ const (
 	liveWeek  = "vike"
 	liveGroup = "gruppe"
 	liveChat  = "prat"
+	liveAny   = "nytt"
 )
 
 // How the stream keeps time. Variables, so a test need not wait.
@@ -72,6 +74,7 @@ func newsFor(st State, log []Entry, me string, after int) []string {
 		if gid == "" || !st.Related(gid, me) {
 			continue
 		}
+		tell(liveAny)
 		if log[i].Op == OpMessage {
 			tell(liveChatName(gid, uid))
 			continue

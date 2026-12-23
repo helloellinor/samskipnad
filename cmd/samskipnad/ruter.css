@@ -423,9 +423,12 @@ input[type="file"]::file-selector-button {
 .folkefald > ul { margin-top: .75rem; }
 
 /* ---- an event in a list ----
-   The house's class row. On your week it fills the Answer tile; on a
-   group's page the title is a link and covers the row. The third
-   line is how you stand, in the brand's colour when it asks. */
+   The house's class row. The title is a link and covers the row: on
+   your week it fills the Answer tile, on a group's page it opens the
+   event. The third line is how you stand, in the brand's colour when
+   it asks. The mark is a picture under the link, so the house's
+   colours for a mark pointed at or picked are set from the row
+   (kjernekraft's 30-timeplanen.css; picked wins). */
 .timerad.heimerad { position: relative; }
 .timetittel a { color: inherit; text-decoration: none; }
 .timetittel a::after { content: ""; position: absolute; inset: 0; }
@@ -436,6 +439,23 @@ input[type="file"]::file-selector-button {
 }
 .timestoda.spor { color: var(--merke); font-weight: 500; }
 span.dagmerke { cursor: inherit; }
+.heimerad:has(.timetittel a:hover) .dagmerke {
+  --kropp-kant: var(--merke-lys);
+  --fane-kant: var(--merke-lys);
+  --kropp-flate: color-mix(in srgb, var(--merke) 7%, var(--flate));
+}
+.heimerad[data-valt] .dagmerke {
+  --ring-syn: visible;
+  --kropp-kant: var(--merke);
+  --kropp-djup: color-mix(in srgb, var(--lippe-djup) 73%, transparent);
+  --kropp-flate: color-mix(in srgb, var(--merke) 12%, var(--flate));
+}
+.prat-eldre { margin: 0 0 .5rem; text-align: center; }
+/* Older lines come in at the top. The browser holds on to the line you
+   are reading; the link, the day and the name over it move up. */
+.prat-eldre, .prat-dag, .prat-kven, .prat-andlet {
+  overflow-anchor: none;
+}
 
 /* ---- the answers ----
    A row per person: the name, then the switch. On a phone the tile

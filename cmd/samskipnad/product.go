@@ -183,6 +183,13 @@ func (a *App) me(r R) (Person, bool) {
 // render draws a whole page.
 func (a *App) render(w W, r R, name string, d map[string]any) {
 	me, ok := a.me(r)
+	if r.Header.Get("HX-Preloaded") == "true" {
+		// Fetched while the pointer rests on the link: kept just
+		// long enough for the press that follows, and only while
+		// nothing has changed (X-Nytt, from nytt.js).
+		w.Header().Set("Cache-Control", "private, max-age=3")
+		w.Header().Set("Vary", "HX-Boosted, X-Background, X-Nytt")
+	}
 	for k, v := range map[string]any{
 		"Tab": "", "Err": "", "Me": me, "Host": r.Host,
 		"Seq": a.s.Seq(), "Dock": dockData{},
@@ -479,8 +486,10 @@ func (a *App) group(w W, r R) {
 		if len(rows) > 0 {
 			d["Next"] = rows[0]
 		}
-		if c, ok := chatFor(st, gid, "", me.ID); ok {
+		c, ok := chatFor(st, gid, "", me.ID, chatLinesAsked(r))
+		if ok {
 			c.CSRF = a.ses.Token(r)
+			c.on("/g/"+gid, r.URL.Query().Has("chat"))
 			d["Chat"] = c
 			d["Back"], d["BackTo"] = "/g/"+gid, g.Name
 		}
@@ -661,16 +670,27 @@ func (a *App) create(w W, r R) {
 		fragment(w, "nyhending", f)
 	case err != nil:
 		fail(w, r, "/create?g="+url.QueryEscape(g.ID), err)
-	case hx(r):
-		// Go to the group the way a boosted link would: swap <main>
-		// and put the address in the history.
-		loc, _ := json.Marshal(map[string]string{
-			"path": "/g/" + g.ID, "target": "main",
-			"select": "main", "swap": "outerHTML show:window:top"})
-		w.Header().Set("HX-Location", string(loc))
 	default:
-		http.Redirect(w, r, "/g/"+g.ID, http.StatusSeeOther)
+		moveTo(w, r, "/g/"+g.ID)
 	}
+}
+
+// moveTo sends you on after a form. A browser on its own follows a
+// redirect. htmx is told the address and goes there the way a boosted
+// link would, also down to a #part, which a redirect loses.
+func moveTo(w W, r R, path string) {
+	if !hx(r) {
+		http.Redirect(w, r, path, http.StatusSeeOther)
+		return
+	}
+	show := "window:top"
+	if strings.Contains(path, "#") {
+		show = "none"
+	}
+	loc, _ := json.Marshal(map[string]string{"path": path,
+		"target": "main", "select": "main",
+		"swap": "outerHTML show:" + show})
+	w.Header().Set("HX-Location", string(loc))
 }
 
 // sentence turns the log's terse refusals ("an event needs a title")
@@ -791,8 +811,11 @@ func (a *App) eventPage(w W, r R, key string, notes map[string]note) {
 		if p, ok := posterOf(ev); ok {
 			d["Poster"] = p
 		}
-		if c, ok := chatFor(st, ev.Group, ev.UID, me.ID); ok {
+		c, ok := chatFor(st, ev.Group, ev.UID, me.ID,
+			chatLinesAsked(r))
+		if ok {
 			c.CSRF = a.ses.Token(r)
+			c.on("/e/"+key, r.URL.Query().Has("chat"))
 			d["Chat"] = c
 			d["Back"], d["BackTo"] = "/e/"+key, ev.Title
 		}
@@ -1485,10 +1508,11 @@ var productHTML string
 // a page is drawn again (utkast.js), what is said when a request
 // fails (melding.js),
 // what shows while one is on its way (ventar.js), the second press
-// (stadfest.js), and htmx itself (lib/README.md).
+// (stadfest.js), news that came while a page was on its way (nytt.js),
+// and htmx itself (lib/README.md).
 //
 //go:embed passkey.js seksjon.js kopi.js tittel.js utkast.js melding.js
-//go:embed ventar.js stadfest.js
+//go:embed ventar.js stadfest.js nytt.js
 //go:embed lib/*.js
 //go:embed board.css ruter.css
 var scripts embed.FS

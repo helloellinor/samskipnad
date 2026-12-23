@@ -250,9 +250,15 @@ kind of class has in kjernekraft (`.slag-*`). Rows are kjernekraft's
 of kjernekraft's, and the mark's templates are copied into
 `product.html`; change them there first.
 
-HTMX follows kjernekraft's rules. Only the header boosts whole pages,
-since `hx-target` is inherited. A page's tiles are one region
-(`#vike`, `#hending`). A row picked (`/?vald={key}`), an answer or any
+The header and `<main>` boost what is in them: a link or a form swaps
+`<main>` and moves the address, and the header stays. What asks for
+something smaller names its own target. Signing in and out, files and
+calendar addresses are left to the browser (`hx-boost="false"`). A
+link in the header or a list of groups is fetched while the pointer
+rests on it (`preload`), and kept three seconds, only as long as
+nothing changes (`nytt.js`).
+
+A page's tiles are one region (`#vike`, `#hending`, `#gruppe`). A row picked (`/?vald={key}`), an answer or any
 form on the page brings the whole region back as it now stands, and
 idiomorph changes only what differs. So one request updates every
 count and list, and scroll and keyboard stay put. What you have typed
@@ -281,8 +287,10 @@ An open page hears when something changes: one stream, `/live`
 signed in. It carries names and never content. The region that listens
 for a name (`hx-trigger="sse:…"`) then asks for itself again, with your
 own rights. The region knows which log entry it was drawn after
-(`#nr`), so news of your own press does not fetch twice. A line that
-breaks is caught up from there. A proxy in front must pass the stream
+(`#nr`), so news of your own press does not fetch twice, and a page
+that is old when it lands asks again (`nytt.js`). A line that breaks
+is caught up from there. The chat shows fifty lines, and older ones as
+you scroll up or by the link "Older" (`?n=100`). A proxy in front must pass the stream
 on unbuffered. Over plain HTTP/1.1 a browser holds six connections to
 one address, so the seventh tab waits; HTTP/2 (Tailscale's) has room.
 

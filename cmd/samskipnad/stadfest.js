@@ -32,7 +32,9 @@
   document.addEventListener("htmx:confirm", (e) => {
     const question = e.detail.question;
     if (!question) return;
-    const button = e.detail.triggeringEvent?.submitter;
+    const elt = e.detail.elt; // a form, or a button that posts itself
+    const button = elt.matches("button") ? elt
+      : e.detail.triggeringEvent?.submitter;
     if (!button) return; // then the browser asks
     e.preventDefault();
     if (open?.button === button) {

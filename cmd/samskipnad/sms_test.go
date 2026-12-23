@@ -388,7 +388,7 @@ func TestTextedRSVP(t *testing.T) {
 	var d chatData
 	tx.s.Read(func(st State, _ []Entry) {
 		said = st.Chat[chatKey("g12", "party")]
-		d, _ = chatFor(st, "g12", "party", "ola")
+		d, _ = chatFor(st, "g12", "party", "ola", chatShown)
 	})
 	if len(said) != 1 || said[0].Body != "We bring a cake" ||
 		said[0].SMS == "" || said[0].By != "ola" {

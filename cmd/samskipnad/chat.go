@@ -15,15 +15,39 @@ package main
 // are typing.
 
 import (
+	"fmt"
 	"net/http"
+	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
 
-// chatShown is how many of the newest lines a page shows.
-const chatShown = 50
+// chatShown is how many of the newest lines a page shows, and how many
+// more "Older" brings; chatMost is where that ends.
+const (
+	chatShown = 50
+	chatMost  = 1000
+)
+
+// linesHeader is how a page says how many lines it shows by now, with
+// whatever else it asks for (the template "linjetal").
+const linesHeader = "X-Lines"
+
+// chatLinesAsked is how many lines to show: ?n in the address, or what
+// the page says it has.
+func chatLinesAsked(r R) int {
+	for _, s := range []string{r.FormValue("n"),
+		r.Header.Get(linesHeader)} {
+		if n, err := strconv.Atoi(s); err == nil {
+			return min(max(n, chatShown), chatMost)
+		}
+	}
+	return chatShown
+}
 
 type chatLine struct {
+	Seq              int // its id on the page: the line you read stays put
 	Name, Body, When string
 	Matrix, SMS      bool
 	by               string
@@ -47,10 +71,47 @@ type chatData struct {
 	Lines  []chatLine
 	Runs   []chatRun
 	Live   string // what the stream calls this chat (live.go)
+	N      int    // at most this many lines
+	More   bool   // and there are older ones
+	Older  string // the page with more of them, "" when that is all
+	Region string // the part of the page that then comes back
 	CanSay bool
 	Note   note
 	Row    bool   // the phone's row goes along, out of band
 	CSRF   string // the form's token (guard.go)
+}
+
+// Grown: more lines than a page starts with.
+func (c chatData) Grown() bool { return c.N > chatShown }
+
+// on says which page the chat stands on: an event's or a group's, or
+// the chat's own on a phone (alone).
+func (c *chatData) on(page string, alone bool) {
+	own := ""
+	switch {
+	case alone:
+		c.Region, own = "#pratside", "chat&"
+	case strings.HasPrefix(page, "/e/"):
+		c.Region = "#hending"
+	case strings.HasPrefix(page, "/g/"):
+		c.Region = "#gruppe"
+	default:
+		return
+	}
+	if c.More && c.N < chatMost {
+		c.Older = fmt.Sprintf("%s?%sn=%d", page, own, c.N+chatShown)
+	}
+}
+
+// onItsPage is `on` for the chat fetched by itself: htmx says which
+// page it is on.
+func (c *chatData) onItsPage(r R) {
+	u, err := url.Parse(r.Header.Get("HX-Current-URL"))
+	if err != nil || !strings.HasPrefix(u.Path, "/e/") &&
+		!strings.HasPrefix(u.Path, "/g/") {
+		return
+	}
+	c.on(u.EscapedPath(), u.Query().Has("chat"))
 }
 
 // Latest is the newest line, for the chat's row on a phone; nil when
@@ -106,9 +167,10 @@ func initial(name string) string {
 }
 
 // chatFor is the chat of an event (uid) or of a group (uid ""), as
-// `me` sees it. ok is false when me may not see it.
-func chatFor(st State, gid, uid, me string) (chatData, bool) {
-	d := chatData{E: uid, Live: liveChatName(gid, uid)}
+// `me` sees it, the newest n lines. ok is false when me may not see
+// it.
+func chatFor(st State, gid, uid, me string, n int) (chatData, bool) {
+	d := chatData{E: uid, Live: liveChatName(gid, uid), N: n}
 	if uid == "" {
 		d.G = gid
 	}
@@ -126,8 +188,8 @@ func chatFor(st State, gid, uid, me string) (chatData, bool) {
 	d.CanSay = st.checkMessage(me, Message{Group: gid, Event: uid,
 		Body: "."}) == nil
 	all := st.Chat[chatKey(gid, uid)]
-	if len(all) > chatShown {
-		all = all[len(all)-chatShown:]
+	if len(all) > n {
+		all, d.More = all[len(all)-n:], true
 	}
 	oslo, _ := time.LoadLocation("Europe/Oslo")
 	now := time.Now().In(oslo)
@@ -138,7 +200,7 @@ func chatFor(st State, gid, uid, me string) (chatData, bool) {
 		if at.Format("2006-01-02") != today {
 			when = at.Format("Mon 2 Jan 15:04")
 		}
-		d.Lines = append(d.Lines, chatLine{
+		d.Lines = append(d.Lines, chatLine{Seq: s.Seq,
 			Name: st.People[s.By].Name, Body: s.Body,
 			When: when, Matrix: s.Matrix != "",
 			SMS: s.SMS != "", by: s.By, at: at})
@@ -164,13 +226,14 @@ func (a *App) chatLines(w W, r R) {
 	var d chatData
 	a.s.Read(func(st State, _ []Entry) {
 		gid, uid := chatPlace(st, r)
-		d, ok = chatFor(st, gid, uid, me.ID)
+		d, ok = chatFor(st, gid, uid, me.ID, chatLinesAsked(r))
 	})
 	if !ok {
 		http.NotFound(w, r)
 		return
 	}
 	d.Row = true
+	d.onItsPage(r)
 	fragment(w, "pratliste", d)
 }
 
@@ -197,13 +260,14 @@ func (a *App) chatSay(w W, r R) {
 	}
 	var d chatData
 	a.s.Read(func(st State, _ []Entry) {
-		d, ok = chatFor(st, gid, uid, me.ID)
+		d, ok = chatFor(st, gid, uid, me.ID, chatLinesAsked(r))
 	})
 	if !ok {
 		http.NotFound(w, r)
 		return
 	}
 	d.Row = true
+	d.onItsPage(r)
 	if err != nil {
 		d.Note = note{Msg: sentence(err.Error()), Bad: true}
 	}

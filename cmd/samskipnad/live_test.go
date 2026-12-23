@@ -94,7 +94,7 @@ func TestStream(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	chat := []string{liveChatName("g12", "party")}
+	chat := []string{liveAny, liveChatName("g12", "party")}
 	if got := heard(t, ola); !slices.Equal(got, chat) {
 		t.Errorf("a line in the chat: %v", got)
 	}
@@ -103,7 +103,7 @@ func TestStream(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	answer := []string{liveName(liveGroup, "g12"), liveWeek}
+	answer := []string{liveName(liveGroup, "g12"), liveAny, liveWeek}
 	if got := heard(t, ola); !slices.Equal(got, answer) {
 		t.Errorf("an answer: %v", got)
 	}
@@ -115,7 +115,7 @@ func TestStream(t *testing.T) {
 	// A line that broke: what was missed comes at once, both ways of
 	// saying where one was.
 	n, now := strconv.Itoa(before), strconv.Itoa(s.Seq())
-	both := append(slices.Clone(answer), chat...)
+	both := append(slices.Clone(answer), chat[1])
 	slices.Sort(both)
 	for _, c := range [][2]string{
 		{"/live?after=" + n, ""}, {"/live?after=" + now, n},
