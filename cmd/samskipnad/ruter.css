@@ -204,7 +204,8 @@
 }
 .rute .brytar { display: flex; margin: 0; }
 .rute .brytar > .fane { flex-grow: 1; padding-inline: .375rem; }
-.brytar > .fane[aria-pressed="true"],
+.brytar > .fane[data-ventar],
+.brytar:not(:has(> [data-ventar])) > .fane[aria-pressed="true"],
 .brytar > .fane:has(:checked) {
   color: var(--blekk);
   border-color: var(--kant);
@@ -226,6 +227,60 @@ fieldset.brytar { min-width: 0; }
 label.fane { position: relative; }
 .brytar > .fane:has(:focus-visible) {
   outline: 2px solid var(--merke); outline-offset: 2px;
+}
+
+/* ---- while a request is on its way (ventar.js) ----
+   What you pressed shows at once: an answer moves over, a button
+   stays down. Only what takes a while says that it waits, so a quick
+   answer never flickers: a slow pulse on the button, the header's
+   light for a new page, and the Answer tile dimmed for a new row. */
+/* Shut for a moment is not shut: it keeps the house's look. */
+button[data-disabled-by-htmx] { cursor: progress; }
+.fane[data-disabled-by-htmx] {
+  color: var(--blekk-lys); border-color: transparent;
+}
+:is(.btn, .btn-primary, .btn-danger)[data-disabled-by-htmx] {
+  color: var(--blekk); border-color: var(--kant);
+  background:
+    var(--glim-kapsel),
+    linear-gradient(to bottom,
+      var(--flate) 0%,
+      color-mix(in srgb, var(--blekk) 7%, var(--flate)) 100%);
+  box-shadow: var(--knappedjup); cursor: progress;
+}
+.btn-primary[data-disabled-by-htmx] {
+  color: var(--merke); border-color: var(--merke);
+}
+.btn-danger[data-disabled-by-htmx] {
+  color: var(--aatvaring); border-color: var(--aatvaring);
+}
+:is(.btn, .btn-primary, .btn-danger)[data-ventar] {
+  box-shadow: var(--knappedjup-inn); transform: translateY(1px);
+}
+[data-ventar], .header.htmx-request::before {
+  animation: ventar 1s ease-in-out .3s infinite alternate;
+}
+#svar.htmx-request > * { opacity: .45; transition: opacity .15s .2s; }
+@keyframes ventar { to { opacity: .4; } }
+@media (prefers-reduced-motion: reduce) {
+  [data-ventar], .header.htmx-request::before {
+    animation: none; opacity: .6;
+  }
+}
+/* A file on its way: the header's line, filling. */
+progress.sending {
+  appearance: none; display: block; width: 100%; height: 3px;
+  margin-top: .75rem; border: 0; overflow: hidden;
+  border-radius: 2px; background: var(--haarlina);
+}
+progress.sending[hidden] { display: none; }
+progress.sending::-webkit-progress-bar { background: none; }
+progress.sending::-webkit-progress-value { background: var(--merke); }
+progress.sending::-moz-progress-bar { background: var(--merke); }
+/* A button that asks before it goes through (stadfest.js). */
+[data-spor] {
+  color: var(--aatvaring); border-color: var(--aatvaring);
+  white-space: nowrap;
 }
 
 /* ---- forms in tiles ----

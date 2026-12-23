@@ -260,6 +260,12 @@ reason under the title; one that works moves you to the group with `HX-Location`
 `<script>` in the templates. Names people typed carry `lang="no"`,
 so the titles hyphenate long words the way kjernekraft's do.
 
+A form shuts its buttons while it is sent (`hx-disabled-elt`), and the
+one pressed shows it at once (`ventar.js`), so two presses are one.
+Rows picked quickly queue up and the last one wins (`hx-sync`). What
+cannot be undone has `hx-confirm`, and the button itself asks instead
+of a dialog (`stadfest.js`). A file on its way fills a line.
+
 When a request fails, the page stays as it was and `melding.js` says
 why at the foot of the window. A sign-in that has run out is met in
 one place, `signedout.go` (`HX-Redirect`). What a page fetches by
