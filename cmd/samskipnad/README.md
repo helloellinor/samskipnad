@@ -280,7 +280,8 @@ why at the foot of the window. A sign-in that has run out is met in
 one place, `signedout.go` (`HX-Redirect`). What a page fetches by
 itself is marked `data-stille`: it fails quietly, and never moves the
 page. The browser keeps no pages (`historyCacheSize` 0), so Back asks
-the server. htmx is our own copy, in `lib/`.
+the server. htmx is our own copy, in `lib/`. The patterns, with
+snippets to copy into other projects, are in `docs/htmx.md`.
 
 An open page hears when something changes: one stream, `/live`
 (server-sent events, `live.go`), opened by `<body>` while you are
