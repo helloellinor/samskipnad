@@ -199,7 +199,7 @@ The screens are tiles in one, two or three columns (`ruter.css`);
   is Training, Sat 19 Dec at 18:00. You have 3 answers to give."),
   then "This week" by time, each row saying how you stand, and "Free
   places". Your groups in the third column.
-- Picking a row fills the Answer tile (`GET /svar/{key}`): a switch
+- Picking a row fills the Answer tile (`/?vald={key}`): a switch
   for you and one for each child. On a phone the tile is a sheet
   along the bottom, shut until a row is picked.
 - `/create`: a new event. Its title is the page's heading, grey "New
@@ -242,7 +242,7 @@ Matrix room is renamed. In a tile, the tile's heading is the label.
 
 People are names in two columns. More than eight fold into a row of
 faces and "Ada, Aurora, Eline and 45 more", which opens the whole
-list there (`folk.go`, `folk.js`).
+list there (`folk.go`).
 
 A group's colour is the wing down the left edge of its rows, as a
 kind of class has in kjernekraft (`.slag-*`). Rows are kjernekraft's
@@ -251,11 +251,14 @@ of kjernekraft's, and the mark's templates are copied into
 `product.html`; change them there first.
 
 HTMX follows kjernekraft's rules. Only the header boosts whole pages,
-since `hx-target` is inherited. A row on your week asks for the
-Answer tile (`hx-get="/svar/{key}"`). An answer comes back as the
-tile with an `HX-Trigger` header saying `svar`, and every region that
-says something about answers listens for `svar from:body` and fetches
-itself again. A new event that fails comes back as the form with the
+since `hx-target` is inherited. A page's tiles are one region
+(`#vike`, `#hending`). A row picked (`/?vald={key}`), an answer or any
+form on the page brings the whole region back as it now stands, and
+idiomorph changes only what differs. So one request updates every
+count and list, and scroll and keyboard stay put. What you have typed
+and not sent is kept, and so are lists you opened (`utkast.js`). A
+new line in the chat takes the phone's chat row along
+(`hx-swap-oob`). A new event that fails comes back as the form with the
 reason under the title; one that works moves you to the group with `HX-Location`. No
 `<script>` in the templates. Names people typed carry `lang="no"`,
 so the titles hyphenate long words the way kjernekraft's do.
@@ -505,9 +508,9 @@ All names here are placeholders. The ones that end up on the wire:
   same day the way bridges do it, `samskipnad_`
 - the six operation names in the log
 - the folder name, and the word for "group" in the interface
-- the screens' routes (`/create`, `/e/`, `/svar/`, `/dokk/`,
-  `/groups`, `/g/`, `/g/…/run`, `/join/`, `/answer`, `/dev/…`), the
-  cookie `who`, and the event `svar`. The classes of our own are in
+- the screens' routes (`/create`, `/e/`, `/dokk/`,
+  `/groups`, `/g/`, `/g/…/run`, `/join/`, `/answer`, `/dev/…`), and
+  the cookie `who`. The classes of our own are in
   `ruter.css` and `board.css`; the rest are kjernekraft's
 - the list names on an event ("Coming", "No answer", "Booked",
   "Waiting")

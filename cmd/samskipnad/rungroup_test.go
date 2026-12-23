@@ -5,6 +5,7 @@ package main
 import (
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -144,6 +145,16 @@ func TestRenameInMatrix(t *testing.T) {
 	}
 }
 
+var toGive = regexp.MustCompile(`You have <b class="tal">(\d+)</b>`)
+
+// answersToGive is what the week's head says is missing.
+func answersToGive(week string) string {
+	if m := toGive.FindStringSubmatch(week); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
 func TestAnswerTile(t *testing.T) {
 	st := newSite(t)
 	ola := st.visitor("ola")
@@ -151,7 +162,6 @@ func TestAnswerTile(t *testing.T) {
 		return strings.Count(page,
 			`aria-pressed="true" class="dagmerke`)
 	}
-	const after = "HX-Trigger-After-Swap"
 	// The week starts on the first that asks, shut on a phone.
 	_, week := ola.get("/")
 	if !strings.Contains(week, `er-framlegg" id="svar"`) ||
@@ -161,43 +171,49 @@ func TestAnswerTile(t *testing.T) {
 	if !strings.Contains(week, "Answer for Aksel") {
 		t.Error("the row does not say who has not answered")
 	}
-	// Picking a row brings the tile, and tells the list.
-	res, tile := ola.get("/svar/match")
-	if res.Header.Get(after) != "vald" ||
-		!strings.Contains(tile, `name="vald" value="match"`) ||
-		strings.Contains(tile, "er-framlegg") {
-		t.Errorf("the tile for the match:\n%s", tile)
-	}
-	_, tile = ola.get("/svar/match?shut=1")
-	if !strings.Contains(tile, "er-framlegg") {
-		t.Error("the cross does not shut it")
-	}
-	// The list drawn again marks that row, and only that.
+	const tileOf = `<a class="btn" href="/e/match">Open the event`
+	const mark = `id="merke-match" aria-pressed="true"`
+	// Picking a row opens the tile, and marks that row and no other.
 	_, week = ola.get("/?vald=match")
-	if marked(week) != 1 || !strings.Contains(week,
-		`id="merke-match" aria-pressed="true"`) {
+	if marked(week) != 1 || !strings.Contains(week, mark) {
 		t.Error("the row picked is not the one marked")
 	}
-	// An answer comes back as the tile, and the page is told.
-	f := url.Values{"csrf": {ola.token()}, "event": {"match"},
-		"for": {"emil"}, "status": {"declined"}, "page": {"week"}}
-	res, tile = ola.post("/answer", f, "HX-Request", "true")
-	if res.Header.Get(after) != "svar" || !strings.Contains(tile,
-		`value="declined" aria-pressed="true"`) {
-		t.Errorf("the answer: %d\n%s", res.StatusCode, tile)
+	if !strings.Contains(week, tileOf) ||
+		strings.Contains(week, "er-framlegg") {
+		t.Error("the tile for the match is not there, or shut")
 	}
-	// A refusal says why in the tile, and tells nobody.
+	_, week = ola.get("/?vald=match&shut=1")
+	if !strings.Contains(week, "er-framlegg") {
+		t.Error("the cross does not shut it")
+	}
+	// An answer brings the whole week as it now stands: the tile,
+	// the row, and how many answers are missing in the head.
+	_, week = ola.get("/")
+	missing := answersToGive(week)
+	const camp = `id="merke-camp" aria-pressed="true"`
+	f := url.Values{"csrf": {ola.token()}, "event": {"camp"},
+		"for": {"emil"}, "status": {"declined"}, "page": {"week"}}
+	_, week = ola.post("/answer", f, "HX-Request", "true")
+	if !strings.Contains(week, `value="declined" aria-pressed="true"`) ||
+		!strings.Contains(week, camp) ||
+		strings.Contains(week, "er-framlegg") {
+		t.Error("the answer is not in the tile")
+	}
+	if missing == "" || answersToGive(week) == missing {
+		t.Errorf("answers to give: %q, then %q", missing,
+			answersToGive(week))
+	}
+	// A refusal says why in the tile.
 	f.Set("status", "nonsense")
-	res, tile = ola.post("/answer", f, "HX-Request", "true")
-	if res.Header.Get(after) != "" ||
-		!strings.Contains(tile, `class="fylgja gale"`) {
-		t.Errorf("a refused answer:\n%s", tile)
+	_, week = ola.post("/answer", f, "HX-Request", "true")
+	if !strings.Contains(week, `class="fylgja gale"`) {
+		t.Error("a refused answer says nothing")
 	}
 	// Someone outside the group, and someone signed out, get none.
 	for _, who := range []string{"ragnhild", ""} {
-		res, _ := st.visitor(who).get("/svar/camp")
-		if res.StatusCode != 404 {
-			t.Errorf("the camp for %q: %d", who, res.StatusCode)
+		_, page := st.visitor(who).get("/?vald=camp")
+		if strings.Contains(page, "Training camp") {
+			t.Errorf("%q sees the camp", who)
 		}
 	}
 }

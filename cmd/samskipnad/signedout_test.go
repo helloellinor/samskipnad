@@ -67,39 +67,12 @@ func TestWrongTokenIsStillRefused(t *testing.T) {
 	}
 }
 
-// The chat's field is kept while the page around it is drawn again,
-// and comes back new, and so empty, only when a message was sent.
-func TestChatFieldIsKept(t *testing.T) {
-	st := newSite(t)
-	v := st.visitor("kari")
-	_, page := v.get("/e/match")
-	const field = `id="prat-felt-match" hx-preserve`
-	if !strings.Contains(page, field) {
-		t.Error("the field is not kept on the page")
-	}
-	tok := v.token()
-	say := func(body string) string {
-		f := answer(tok)
-		f.Set("body", body)
-		_, out := v.post("/chat?e=match", f, "HX-Request", "true",
-			tokenHeader, tok)
-		return out
-	}
-	if out := say("On our way"); strings.Contains(out, field) ||
-		!strings.Contains(out, "On our way") {
-		t.Error("sent: the field should come back new")
-	}
-	if out := say("  "); !strings.Contains(out, field) {
-		t.Error("refused: the field should be kept")
-	}
-}
-
 // Every page loads our own htmx, and it is there to load.
 func TestOwnHtmx(t *testing.T) {
 	v := newSite(t).visitor("")
 	_, page := v.get("/")
 	for _, f := range []string{"lib/htmx.min.js", "lib/preload.min.js",
-		"melding.js"} {
+		"lib/morph.min.js", "utkast.js", "melding.js"} {
 		src := "/static/samskipnad/" + f
 		if !strings.Contains(page, `src="`+src+`"`) {
 			t.Errorf("%s is not on the page", src)

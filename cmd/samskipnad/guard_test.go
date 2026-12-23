@@ -266,7 +266,7 @@ func TestEveryFormHasToken(t *testing.T) {
 		"kari": {"/", "/groups", "/g/g12", "/create", "/you",
 			"/e/camp", "/dokk/match", "/g/g12/run"},
 		"ola": {"/", "/you", "/e/camp", "/dokk/camp", "/g/g12",
-			"/svar/camp"},
+			"/?vald=camp"},
 		"ingrid": {"/g/studio"},
 	}
 	forms := 0

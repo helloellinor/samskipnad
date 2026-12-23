@@ -51,7 +51,7 @@ type chatData struct {
 	Last   int // the newest line's seq; the list asks for later ones
 	CanSay bool
 	Note   note
-	Sent   bool   // just now, from here: the field comes back empty
+	Row    bool   // the phone's row goes along, out of band
 	CSRF   string // the form's token (guard.go)
 }
 
@@ -178,6 +178,7 @@ func (a *App) chatLines(w W, r R) {
 	case d.Last <= after && r.FormValue("after") != "":
 		w.WriteHeader(http.StatusNoContent)
 	default:
+		d.Row = true
 		fragment(w, "pratliste", d)
 	}
 }
@@ -211,7 +212,7 @@ func (a *App) chatSay(w W, r R) {
 		http.NotFound(w, r)
 		return
 	}
-	d.Sent = err == nil
+	d.Row = true
 	if err != nil {
 		d.Note = note{Msg: sentence(err.Error()), Bad: true}
 	}
