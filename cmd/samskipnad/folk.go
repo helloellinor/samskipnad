@@ -3,7 +3,7 @@ package main
 // A list of people that takes the same room for eight as for eighty.
 // Up to eight are names in two columns. More fold into a row of faces
 // and a line, "Aksel, Emil, Liv and 45 more", that opens the whole
-// list where it stands. The tile is "folk" in product.html; folk.js
+// list where it stands. The tile is "folk" in product.html; utkast.js
 // keeps it open when the page is drawn again.
 
 import (

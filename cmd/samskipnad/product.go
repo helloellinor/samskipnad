@@ -4,12 +4,10 @@ package main
 // one briefing sentence on top, and tiles under it (ruter.css). On
 // your week you pick a clock mark, and the Answer tile beside the list
 // fills with that event. The server draws everything and htmx swaps it
-// in; an answer comes back with HX-Trigger: svar, and every list on
-// the page that listens for "svar" fetches itself again, so no part of
-// the page is left telling the old story.
+// in; an answer comes back as the whole page region it was sent from,
+// so no part of the page is left telling the old story.
 //
-//	/               your week
-//	/svar/{key}     the Answer tile for one event (a fragment)
+//	/               your week; ?vald={key} is the row picked
 //	/groups         your groups; /g/{gid} is one of them
 //	/g/{gid}/run    running it, for its organizers (rungroup.go)
 //	/create         a new event: a title, and a sentence under it
@@ -117,7 +115,6 @@ func (a *App) routes(mux *http.ServeMux) {
 	h("POST /g/{gid}/run", a.saveGroup)
 	h("GET /create", a.createForm)
 	h("POST /create", a.create)
-	h("GET /svar/{key...}", a.svar)
 	h("GET /e/{key...}", a.event)
 	h("GET /dokk/{key...}", a.dock)
 	h("GET /join/{invite}", a.joinForm)
@@ -273,7 +270,7 @@ func (a *App) home(w W, r R) {
 			"Err": r.FormValue("err"), "Tab": "start",
 		})
 	default:
-		a.week(w, r, me)
+		a.week(w, r, me, note{})
 	}
 }
 
@@ -749,7 +746,7 @@ func (a *App) eventPage(w W, r R, key string, notes map[string]note) {
 		if !known {
 			words = tabWords[JoinFree]
 		}
-		chosen := r.FormValue("fane")
+		chosen := shownTab(r)
 		var tabs []listTab
 		on := 0
 		for i, t := range words {
@@ -812,6 +809,19 @@ func (a *App) eventPage(w W, r R, key string, notes map[string]note) {
 		return
 	}
 	a.render(w, r, "event", d)
+}
+
+// shownTab is the list an event page shows: the one asked for, or,
+// when a form on the page was sent, the one that was open then.
+func shownTab(r R) string {
+	if t := r.FormValue("fane"); t != "" || r.Method == "GET" {
+		return t
+	}
+	u, err := url.Parse(r.Header.Get("HX-Current-URL"))
+	if err != nil {
+		return ""
+	}
+	return u.Query().Get("fane")
 }
 
 // pageSelf is where a page fetches itself again. Drawn as the answer
@@ -1113,26 +1123,6 @@ func tileFor(st State, o Occurrence, me string) answerTile {
 			o.Event.MaxAttendees, count))}
 }
 
-// svar is the Answer tile for the row picked. "shut" is the cross on
-// a phone: the same event, with the sheet away.
-func (a *App) svar(w W, r R) {
-	me, ok := a.me(r)
-	key := r.PathValue("key")
-	t, found := answerTile{}, false
-	if ok {
-		t, found = a.tile(r, key, me.ID)
-	}
-	if !found {
-		http.NotFound(w, r)
-		return
-	}
-	t.Idle = r.FormValue("shut") != ""
-	// After the swap the list fetches itself again, and marks the row
-	// the tile now names.
-	w.Header().Set("HX-Trigger-After-Swap", "vald")
-	fragment(w, "svarrute", t)
-}
-
 // tile is the Answer tile for key, if me may see the event.
 func (a *App) tile(r R, key, me string) (answerTile, bool) {
 	var t answerTile
@@ -1147,7 +1137,10 @@ func (a *App) tile(r R, key, me string) (answerTile, bool) {
 	return t, found
 }
 
-func (a *App) week(w W, r R, me Person) {
+// week draws your week. ?vald= is the row picked, and "shut" the cross
+// on a phone: the same row, with the sheet away. said is what the
+// Answer tile has to say after an answer.
+func (a *App) week(w W, r R, me Person, said note) {
 	lists := map[string][]weekCard{}
 	var groups []groupRow
 	a.s.Read(func(st State, _ []Entry) {
@@ -1198,7 +1191,9 @@ func (a *App) week(w W, r R, me Person) {
 		d["Next"] = soon[0]
 	}
 	if t, ok := a.tile(r, picked, me.ID); ok {
-		t.Idle = true
+		t.Idle = r.FormValue("vald") != picked ||
+			r.FormValue("shut") != ""
+		t.Note = said
 		d["Tile"] = t
 	}
 	a.render(w, r, "week", d)
@@ -1414,8 +1409,8 @@ func sortCards(cs []weekCard) {
 	})
 }
 
-// answer records one answer. Asked by htmx, it replies with the dock
-// drawn again and tells the page "svar", so the lists redraw too.
+// answer records one answer. Asked by htmx, it replies with the page
+// it was sent from as it now stands, or with a visitor's dock.
 func (a *App) answer(w W, r R) {
 	me, ok := a.me(r)
 	if !ok {
@@ -1450,16 +1445,8 @@ func (a *App) answer(w W, r R) {
 		a.eventPage(w, r, key, map[string]note{"svar": bad})
 		return
 	case "week": // the Answer tile on the week
-		t, found := a.tile(r, key, me.ID)
-		if !found {
-			http.NotFound(w, r)
-			return
-		}
-		t.Note = bad
-		if err == nil {
-			w.Header().Set("HX-Trigger-After-Swap", "svar")
-		}
-		fragment(w, "svarrute", t)
+		r.Form.Set("vald", key)
+		a.week(w, r, me, bad)
 		return
 	}
 	var d dockData
@@ -1477,8 +1464,6 @@ func (a *App) answer(w W, r R) {
 	}
 	if err != nil {
 		d.Msg, d.Bad = err.Error(), true
-	} else {
-		w.Header().Set("HX-Trigger", "svar")
 	}
 	fragment(w, "dokk", d)
 }
@@ -1493,12 +1478,13 @@ var productHTML string
 
 // Our own scripts: making and using passkeys (passkey.js), marking
 // the header link for pages below a section (seksjon.js), and the Copy
-// buttons (kopi.js), titles you write in (tittel.js), and lists of
-// people (folk.js), what is said when a request fails (melding.js),
+// buttons (kopi.js), titles you write in (tittel.js), drafts kept when
+// a page is drawn again (utkast.js), what is said when a request
+// fails (melding.js),
 // what shows while one is on its way (ventar.js), the second press
 // (stadfest.js), and htmx itself (lib/README.md).
 //
-//go:embed passkey.js seksjon.js kopi.js tittel.js folk.js melding.js
+//go:embed passkey.js seksjon.js kopi.js tittel.js utkast.js melding.js
 //go:embed ventar.js stadfest.js
 //go:embed lib/*.js
 //go:embed board.css ruter.css

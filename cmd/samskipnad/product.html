@@ -12,10 +12,10 @@
      HTMX the kjernekraft way:
      - Only the header boosts whole pages (hx-target="main"). The rest
        name their own target, since hx-target is inherited.
-     - A row on your week asks for the Answer tile: hx-get="/svar/{key}".
-     - An answer in it comes back as the tile, with "svar" sent after
-       the swap. Every region that says something about answers
-       listens for "svar from:body" and fetches itself again.
+     - A page's tiles are one region (#vike, #hending). Whatever is done
+       in it, a row picked or an answer given, brings the whole region
+       back as it now stands, and only what differs is changed (morph,
+       utkast.js). So one request updates everything on the page.
      - No <script> here. The few lines below are what dokk.js measures
        in kjernekraft.
 
@@ -49,6 +49,7 @@
 <meta name="htmx-config" content='{"historyCacheSize":0,"historyRestoreAsHxRequest":false,"timeout":20000}'>
 <script src="/static/samskipnad/lib/htmx.min.js" defer></script>
 <script src="/static/samskipnad/lib/preload.min.js" defer></script>
+<script src="/static/samskipnad/lib/morph.min.js" defer></script>
 <script src="/static/samskipnad/melding.js" defer></script>
 <script src="/static/samskipnad/ventar.js" defer></script>
 <script src="/static/samskipnad/stadfest.js" defer></script>
@@ -57,7 +58,7 @@
 <script src="/static/samskipnad/seksjon.js" defer></script>
 <script src="/static/samskipnad/kopi.js" defer></script>
 <script src="/static/samskipnad/tittel.js" defer></script>
-<script src="/static/samskipnad/folk.js" defer></script>
+<script src="/static/samskipnad/utkast.js" defer></script>
 <style>
 /* kjernekraft measures the open dock in dokk.js and gives the page
    that much air under it (--dokkhogd). Here the server draws the dock,
@@ -110,7 +111,7 @@
 .poster { margin: 0 0 var(--rom-4); max-width: 36rem; }
 .poster img { display: block; width: 100%; height: auto; }
 </style>
-</head><body>
+</head><body hx-ext="morph">
 {{template "merke_defs"}}
 {{/* The header is kjernekraft's, without the studio's ring mark: the
      word alone is Samskipnad's. Someone not signed in gets the word
@@ -250,7 +251,7 @@
 {{/* One occurrence as a row: kjernekraft's .timerad.heimerad, with the
      group's colour as the wing. Use says what picking it does: "pick"
      fills the Answer tile, "link" opens the event. */}}
-{{define "rad"}}<article class="timerad heimerad kort {{.Wing}}"{{if eq .Use "pick"}} hx-get="/svar/{{.Key}}" hx-target="#svar" hx-select="#svar" hx-swap="outerHTML" hx-sync="closest .ruter:queue last" hx-disabled-elt="#svar button" hx-indicator="#svar"{{end}}>
+{{define "rad"}}<article class="timerad heimerad kort {{.Wing}}"{{if eq .Use "pick"}} hx-get="/?vald={{.Key}}" hx-target="#vike" hx-select="#vike" hx-swap="morph:outerHTML" hx-sync="#vike:queue last" hx-disabled-elt="#svar button" hx-indicator="#svar"{{end}}>
 <div class="timekva">
 <h3 class="timetittel">{{if eq .Use "link"}}<a href="/e/{{.Key}}">{{.Title}}</a>{{else}}{{.Title}}{{end}} <span class="lengd">{{.Length}}</span></h3>
 <p class="timekven">{{.Byline}}{{with .Where}} <span class="timerom">{{.}}</span>{{end}}</p>
@@ -259,11 +260,11 @@
 {{template "dagmerke" .}}
 </article>{{end}}
 
-{{define "lukk"}}<button type="button" class="btn dokklukk" aria-label="Close" hx-get="/dokk/" hx-target="#timedokk" hx-select="#timedokk" hx-swap="outerHTML">&times;</button>{{end}}
+{{define "lukk"}}<button type="button" class="btn dokklukk" aria-label="Close" hx-get="/dokk/" hx-target="#timedokk" hx-select="#timedokk" hx-swap="morph:outerHTML">&times;</button>{{end}}
 
 {{/* The switches: one line per person you answer for, on your week and
      on the event's page. Page says which, and To what comes back. */}}
-{{define "svarlinjer"}}{{range .C.Rows}}<form class="svarlinje" method="post" action="/answer" hx-post="/answer" hx-target="{{$.To}}" hx-select="{{$.To}}" hx-swap="outerHTML" hx-sync="closest .ruter:queue last" hx-disabled-elt="{{$.To}} .svarlinje button">
+{{define "svarlinjer"}}{{range .C.Rows}}<form class="svarlinje" method="post" action="/answer" hx-post="/answer" hx-target="{{$.To}}" hx-select="{{$.To}}" hx-swap="morph:outerHTML" hx-sync="{{$.To}}:queue last" hx-disabled-elt="{{$.To}} .svarlinje button">
 {{template "csrf" $.CSRF}}
 <input type="hidden" name="event" value="{{$.C.UID}}">
 <input type="hidden" name="rid" value="{{$.C.RID}}">
@@ -275,17 +276,15 @@
 </form>{{end}}{{end}}
 
 {{/* The Answer tile on your week: the event picked. On a phone it is a
-     sheet at the foot, shut (.er-framlegg) until you pick a row. The
-     list reads "vald" to know which row to mark. */}}
+     sheet at the foot, shut (.er-framlegg) until you pick a row. */}}
 {{define "svarrute"}}<section class="rute rute-svar{{if .Idle}} er-framlegg{{end}}" id="svar">
 {{with .C}}<h2 class="section-title" lang="no">{{.Title}}</h2>
-<input type="hidden" name="vald" value="{{.Key}}">
 <p class="svarnaar">{{.Date}} · {{if .Until}}{{.Clock}} – {{.Until}} · {{.UntilClock}}{{else}}{{.Time}}{{end}}{{with .Where}} <span lang="no">{{.}}</span>{{end}}</p>
-{{template "svarlinjer" (dict "C" . "CSRF" $.CSRF "Page" "week" "To" "#svar")}}
+{{template "svarlinjer" (dict "C" . "CSRF" $.CSRF "Page" "week" "To" "#vike")}}
 {{if $.Note.Msg}}{{template "fylgja" $.Note}}{{end}}
 <ul class="gruppeliste"><li class="grupperad lenkjerad"><span class="gruppenamn"><a href="/e/{{.Key}}#lister">Who's coming</a></span> <span class="gruppetal">{{$.Sum}}</span></li></ul>
 <p class="knappar"><a class="btn" href="/e/{{.Key}}">Open the event</a></p>
-<button type="button" class="btn dokklukk svarlukk" aria-label="Close" hx-get="/svar/{{.Key}}?shut=1" hx-target="#svar" hx-select="#svar" hx-swap="outerHTML">&times;</button>{{end}}
+<button type="button" class="btn dokklukk svarlukk" aria-label="Close" hx-get="/?vald={{.Key}}&amp;shut=1" hx-target="#vike" hx-select="#vike" hx-swap="morph:outerHTML">&times;</button>{{end}}
 </section>{{end}}
 
 {{/* kjernekraft's dock (week-grid.html, "timedokk"), drawn by the
@@ -305,7 +304,7 @@
 <span class="event-plassar"><b>{{$.Taken}}</b><span class="av">/{{$.Max}}</span></span>
 </div>{{end}}
 <div class="dokkhandling">
-{{range $i, $r := .Rows}}<form class="dokkrad" method="post" action="/answer" hx-post="/answer" hx-target="#timedokk" hx-select="#timedokk" hx-swap="outerHTML" hx-disabled-elt="#timedokk button">
+{{range $i, $r := .Rows}}<form class="dokkrad" method="post" action="/answer" hx-post="/answer" hx-target="#timedokk" hx-select="#timedokk" hx-swap="morph:outerHTML" hx-disabled-elt="#timedokk button">
 {{template "csrf" $.CSRF}}
 <input type="hidden" name="event" value="{{$.C.UID}}">
 <input type="hidden" name="rid" value="{{$.C.RID}}">
@@ -354,11 +353,9 @@
 </form>{{end}}
 
 {{/* Your week: the head, one list, the Answer tile for the row picked,
-     your groups. The list fetches itself again when an answer is given
-     ("svar") and when a row is picked ("vald"), and takes the head's
-     briefing along. */}}
+     your groups. One region: see the top of this file. */}}
 {{define "week"}}{{template "head" .}}
-<div class="ruter ruter-vike">
+<div class="ruter ruter-vike" id="vike">
 <div class="spalte spalte-h">
 <section class="rute rute-hovud" id="vikehovud">
 <h1 class="page-title">{{.Hello}}</h1>
@@ -369,7 +366,7 @@
 {{template "err" .}}
 </section>
 </div>
-<div class="spalte spalte-a" id="vikeliste" hx-get="/" hx-trigger="svar from:body, vald from:body" hx-include="#svar [name='vald']" hx-target="this" hx-select="#vikeliste" hx-select-oob="#vikehovud" hx-swap="outerHTML">
+<div class="spalte spalte-a" id="vikeliste">
 {{range .Sections}}<section class="rute">
 <h2 class="section-title">{{.Title}}</h2>
 <div class="timeliste">{{range .Rows}}{{template "rad" .}}{{end}}</div>
@@ -681,10 +678,10 @@
      row that opens /e/{key}?chat. Every form on the page posts with
      htmx and gets #hending back. */}}
 {{define "event"}}{{template "head" .}}
-<div class="ruter ruter-hending" id="hending" hx-get="{{.Self}}" hx-trigger="svar from:body" hx-target="this" hx-select="#hending" hx-swap="outerHTML">
+<div class="ruter ruter-hending" id="hending">
 <div class="spalte spalte-a">
 {{with .C}}<section class="rute rute-hovud">
-{{with $.Edit}}<form id="tittel" method="post" action="/title/{{$.Key}}" novalidate hx-post="/title/{{$.Key}}" hx-trigger="change, submit" hx-target="this" hx-select="#tittel" hx-swap="outerHTML">
+{{with $.Edit}}<form id="tittel" method="post" action="/title/{{$.Key}}" novalidate hx-post="/title/{{$.Key}}" hx-trigger="change, submit" hx-target="#hending" hx-select="#hending" hx-swap="morph:outerHTML">
 {{template "csrf" $.CSRF}}
 {{template "tittelfelt" (dict "Name" "title" "Value" .Title "Label" "Name of the event" "Empty" "Event")}}
 {{with index .Notes "tittel"}}{{if .Bad}}{{template "fylgja" .}}{{end}}{{end}}
@@ -717,7 +714,7 @@
 {{with .Edit}}<div class="spalte spalte-d">
 <section class="rute rute-styr">
 <h2 class="section-title">Poster</h2>
-<form class="setningsskjema" id="poster" method="post" enctype="multipart/form-data" action="/poster/{{$.Key}}" hx-post="/poster/{{$.Key}}" hx-encoding="multipart/form-data" hx-target="#hending" hx-select="#hending" hx-swap="outerHTML" hx-disabled-elt="#poster button" hx-request='{"timeout":600000}'>
+<form class="setningsskjema" id="poster" method="post" enctype="multipart/form-data" action="/poster/{{$.Key}}" hx-post="/poster/{{$.Key}}" hx-encoding="multipart/form-data" hx-target="#hending" hx-select="#hending" hx-swap="morph:outerHTML" hx-disabled-elt="#poster button" hx-request='{"timeout":600000}'>
 {{template "csrf" $.CSRF}}
 <p class="setning"><input type="file" name="file" class="felt" aria-label="{{if $.Poster}}New picture{{else}}Picture{{end}}" accept="image/jpeg,image/png,image/gif"{{if not $.Poster}} required{{end}}>
 <label for="poster-alt">It shows</label>
@@ -726,11 +723,11 @@
 <progress class="sending" max="1" value="0" aria-label="Sending the picture" hidden></progress>
 {{template "fylgja" (index .Notes "poster")}}
 </form>
-{{if $.Poster}}<form id="poster-av" method="post" action="/poster/{{$.Key}}" hx-post="/poster/{{$.Key}}" hx-target="#hending" hx-select="#hending" hx-swap="outerHTML" hx-disabled-elt="#poster button" hx-confirm="Sure?">{{template "csrf" $.CSRF}}<input type="hidden" name="remove" value="1"></form>{{end}}
+{{if $.Poster}}<form id="poster-av" method="post" action="/poster/{{$.Key}}" hx-post="/poster/{{$.Key}}" hx-target="#hending" hx-select="#hending" hx-swap="morph:outerHTML" hx-disabled-elt="#poster button" hx-confirm="Sure?">{{template "csrf" $.CSRF}}<input type="hidden" name="remove" value="1"></form>{{end}}
 </section>
 <section class="rute rute-styr">
 <h2 class="section-title">Place</h2>
-<form class="setningsskjema" id="stad" method="post" action="/where/{{$.Key}}" hx-post="/where/{{$.Key}}" hx-target="#hending" hx-select="#hending" hx-swap="outerHTML" hx-disabled-elt="find button">
+<form class="setningsskjema" id="stad" method="post" action="/where/{{$.Key}}" hx-post="/where/{{$.Key}}" hx-target="#hending" hx-select="#hending" hx-swap="morph:outerHTML" hx-disabled-elt="find button">
 {{template "csrf" $.CSRF}}
 <p class="setning"><span class="hale">At <input type="text" name="location" class="felt" lang="no" placeholder="the hall" aria-label="Name of the place" value="{{.Where}}">,</span>
 <span class="hale"><input type="text" name="address" class="felt" lang="no" placeholder="Storgata 1, Oslo" aria-label="Address" value="{{.Address}}">,</span>
@@ -743,7 +740,7 @@
 {{with .Papers}}<ul class="gruppeliste">{{range .}}
 <li class="grupperad"><span class="gruppenamn">{{.Title}}</span>{{template "takav" (dict "Do" "/papers/" "Key" $.Key "Value" .Href "Name" .Title "CSRF" $.CSRF)}}</li>{{end}}
 </ul>{{end}}
-<form class="setningsskjema" id="papir" method="post" enctype="multipart/form-data" action="/papers/{{$.Key}}" hx-post="/papers/{{$.Key}}" hx-encoding="multipart/form-data" hx-target="#hending" hx-select="#hending" hx-swap="outerHTML" hx-disabled-elt="find button" hx-request='{"timeout":600000}'>
+<form class="setningsskjema" id="papir" method="post" enctype="multipart/form-data" action="/papers/{{$.Key}}" hx-post="/papers/{{$.Key}}" hx-encoding="multipart/form-data" hx-target="#hending" hx-select="#hending" hx-swap="morph:outerHTML" hx-disabled-elt="find button" hx-request='{"timeout":600000}'>
 {{template "csrf" $.CSRF}}
 <p class="setning"><input type="file" name="file" class="felt" aria-label="File" required>
 <span class="hale">called <input type="text" name="title" class="felt" lang="no" placeholder="Consent form" aria-label="Title">. <button class="btn">Add</button></span></p>
@@ -758,7 +755,7 @@
 {{with .Questions}}<ul class="gruppeliste">{{range .}}
 <li class="grupperad"><span class="gruppenamn">{{.Text}}</span> <span class="gruppetal">{{if eq .Kind "yesno"}}yes or no{{else}}in words{{end}}, {{if eq .When "during"}}on the day{{else}}before{{end}}</span>{{template "takav" (dict "Do" "/ask/" "Key" $.Key "Value" .ID "Name" .Text "CSRF" $.CSRF)}}</li>{{end}}
 </ul>{{end}}
-<form class="setningsskjema" id="sporsmal" method="post" action="/ask/{{$.Key}}" hx-post="/ask/{{$.Key}}" hx-target="#hending" hx-select="#hending" hx-swap="outerHTML" hx-disabled-elt="find button">
+<form class="setningsskjema" id="sporsmal" method="post" action="/ask/{{$.Key}}" hx-post="/ask/{{$.Key}}" hx-target="#hending" hx-select="#hending" hx-swap="morph:outerHTML" hx-disabled-elt="find button">
 {{template "csrf" $.CSRF}}
 <p class="setning"><span class="hale">Ask <input type="text" name="text" class="felt" required lang="no" autocomplete="off" placeholder="Any allergies?" aria-label="Question">,</span>
 <span class="hale">answered <select name="kind" class="felt" aria-label="Answered"><option value="text">in words</option><option value="yesno">yes or no</option></select>,</span>
@@ -783,7 +780,7 @@
 </section>{{end}}{{end}}
 <section class="rute rute-folk" id="lister">
 <h2 class="section-title">Who's coming</h2>
-{{if gt (len .Tabs) 1}}<nav class="faner" aria-label="Lists" hx-boost="true" hx-indicator=".header" hx-target="#lister" hx-select="#lister" hx-swap="outerHTML show:none">
+{{if gt (len .Tabs) 1}}<nav class="faner" aria-label="Lists" hx-boost="true" hx-indicator=".header" hx-target="#lister" hx-select="#lister" hx-swap="morph:outerHTML show:none">
 {{range .Tabs}}<a class="fane" id="lister-{{.Key}}" href="{{.Href}}"{{if .On}} aria-current="page"{{end}}>{{.Name}} {{.N}}</a>{{end}}
 </nav>{{end}}
 {{if .List.All}}{{template "folk" .List}}{{else}}<p class="no-data">Nobody here yet.</p>{{end}}
@@ -805,7 +802,8 @@
 
 {{/* The chat as one row, on a phone: the last thing said. It opens the
      chat's own page. */}}
-{{define "pratrad"}}<a class="prat-rad" href="{{.Href}}"><b>Chat</b><span class="prat-sist" lang="no">{{with .C.Latest}}{{.Name}}: {{.Body}}{{else}}Nothing said yet.{{end}}</span><span aria-hidden="true">›</span></a>{{end}}
+{{define "pratrad"}}<a class="prat-rad" href="{{.Href}}"><b>Chat</b>{{template "pratsist" .C}}<span aria-hidden="true">›</span></a>{{end}}
+{{define "pratsist"}}<span class="prat-sist" id="prat-sist"{{if .Row}} hx-swap-oob="true"{{end}} lang="no">{{with .Latest}}{{.Name}}: {{.Body}}{{else}}Nothing said yet.{{end}}</span>{{end}}
 
 {{/* The chat alone, on a phone: /e/{key}?chat and /g/{gid}?chat. */}}
 {{define "pratside"}}{{template "head" .}}
@@ -825,7 +823,7 @@
 <select id="nudge2" name="nudge2">{{range .Nudges}}<option value="{{.Step}}"{{if eq .Step $.Nudge2}} selected{{end}}>{{upperFirst .Name}}</option>{{end}}</select></div>{{end}}
 <div class="form-group"><label for="remind">Remind those coming</label>
 <select id="remind" name="remind">{{range .Ahead}}<option value="{{.Step}}"{{if eq .Step $.Remind}} selected{{end}}>{{upperFirst .Name}}</option>{{end}}</select></div>{{end}}
-{{define "paaminning"}}<form class="setningsskjema" id="paaminning" method="post" action="{{.Action}}" hx-post="{{.Action}}" hx-target="#hending" hx-select="#hending" hx-swap="outerHTML" hx-disabled-elt="#paaminning button">
+{{define "paaminning"}}<form class="setningsskjema" id="paaminning" method="post" action="{{.Action}}" hx-post="{{.Action}}" hx-target="#hending" hx-select="#hending" hx-swap="morph:outerHTML" hx-disabled-elt="#paaminning button">
 {{template "csrf" .CSRF}}
 <p class="setning">{{if .Asked}}Ask those who have not answered again
 <select name="nudge1" class="felt" aria-label="First reminder to those who have not answered">{{range .Nudges}}<option value="{{.Step}}"{{if eq .Step $.Nudge1}} selected{{end}}>{{.Name}}</option>{{end}}</select>
@@ -838,14 +836,13 @@ and remind{{else}}Remind{{end}} those coming
 {{/* The chat: the same as the room in Matrix (chat.go). The list asks
      again every three seconds and gets 204 until something is new; the
      form stands outside it, so a new line never takes what you are
-     typing. The field is kept (hx-preserve) when the page around it is
-     drawn again; only a message sent empties it. */}}
+     typing. New lines take the phone's row along (hx-swap-oob). */}}
 {{define "prat"}}<div class="prat" id="prat">
 <h2 class="section-title">Chat</h2>
 <div class="prat-skjerm"><div class="prat-rull" tabindex="0" role="region" aria-label="Messages">{{template "pratliste" .}}</div></div>
-{{if .CanSay}}<form class="prat-skriv" method="post" action="/chat?e={{.E}}&amp;g={{.G}}" hx-post="/chat?e={{.E}}&amp;g={{.G}}" hx-target="#prat" hx-select="#prat" hx-swap="outerHTML" hx-disabled-elt="find button">
+{{if .CanSay}}<form class="prat-skriv" method="post" action="/chat?e={{.E}}&amp;g={{.G}}" hx-post="/chat?e={{.E}}&amp;g={{.G}}" hx-target="#prat" hx-select="#prat" hx-swap="morph:outerHTML" hx-disabled-elt="find button">
 {{template "csrf" .CSRF}}
-<input type="text" name="body" id="prat-felt-{{.E}}{{.G}}"{{if not .Sent}} hx-preserve{{end}} required maxlength="4000" autocomplete="off" placeholder="Message" aria-label="Message">
+<input type="text" name="body" id="prat-felt" required maxlength="4000" autocomplete="off" placeholder="Message" aria-label="Message">
 <button class="btn">Send</button>
 </form>
 {{if .Note.Msg}}{{template "fylgja" .Note}}{{end}}{{end}}
@@ -853,7 +850,7 @@ and remind{{else}}Remind{{end}} those coming
 
 {{/* Lines in runs: one name and face over a person's lines that
      follow within ten minutes, your own to the right (chat.go). */}}
-{{define "pratliste"}}<div id="pratliste" data-stille hx-get="/chat?e={{.E}}&amp;g={{.G}}&amp;after={{.Last}}" hx-trigger="every 3s" hx-target="this" hx-select="#pratliste" hx-swap="outerHTML" aria-live="polite">
+{{define "pratliste"}}{{if .Row}}{{template "pratsist" .}}{{end}}<div id="pratliste" data-stille hx-get="/chat?e={{.E}}&amp;g={{.G}}&amp;after={{.Last}}" hx-trigger="every 3s" hx-target="this" hx-select="#pratliste" hx-swap="morph:outerHTML" aria-live="polite">
 {{with .Runs}}<ol class="prat-runar">{{range .}}
 {{with .Day}}<li class="prat-dag">{{.}}</li>{{end}}
 <li class="prat-run{{if .Mine}} mi{{end}}">
@@ -867,7 +864,7 @@ and remind{{else}}Remind{{end}} those coming
 </div>{{end}}
 
 {{/* The cross that takes a paper or a question off an event. */}}
-{{define "takav"}}<form class="takav" method="post" action="{{.Do}}{{.Key}}" hx-post="{{.Do}}{{.Key}}" hx-target="#hending" hx-select="#hending" hx-swap="outerHTML" hx-disabled-elt="find button" hx-confirm="Take off?">
+{{define "takav"}}<form class="takav" method="post" action="{{.Do}}{{.Key}}" hx-post="{{.Do}}{{.Key}}" hx-target="#hending" hx-select="#hending" hx-swap="morph:outerHTML" hx-disabled-elt="find button" hx-confirm="Take off?">
 {{template "csrf" .CSRF}}
 <input type="hidden" name="remove" value="{{.Value}}">
 <button class="btn-danger" aria-label="Take off {{.Name}}">&times;</button>
@@ -875,7 +872,7 @@ and remind{{else}}Remind{{end}} those coming
 
 {{/* One person's form: a sentence a line, the question and then its
      answer, and Send after the last. */}}
-{{define "svarskjema"}}{{with .F}}<form class="setningsskjema svarskjema" id="{{.ID}}"{{if $.Many}} aria-label="{{if .Self}}You{{else}}{{.Who.Name}}{{end}}"{{end}} method="post" action="/reply/{{$.Key}}" hx-post="/reply/{{$.Key}}" hx-target="#hending" hx-select="#hending" hx-swap="outerHTML" hx-disabled-elt="find button">
+{{define "svarskjema"}}{{with .F}}<form class="setningsskjema svarskjema" id="{{.ID}}"{{if $.Many}} aria-label="{{if .Self}}You{{else}}{{.Who.Name}}{{end}}"{{end}} method="post" action="/reply/{{$.Key}}" hx-post="/reply/{{$.Key}}" hx-target="#hending" hx-select="#hending" hx-swap="morph:outerHTML" hx-disabled-elt="find button">
 {{template "csrf" $.CSRF}}
 <input type="hidden" name="for" value="{{.Who.ID}}">
 {{$id := .ID}}{{$last := len (slice .Lines 1)}}{{if $.Many}}<p class="stadnamn" lang="no">{{if .Self}}You{{else}}{{.Who.Name}}{{end}}</p>{{end}}
